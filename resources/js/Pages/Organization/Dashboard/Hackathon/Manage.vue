@@ -178,13 +178,47 @@ const memberForm = useForm({
     role: "collaborator",
 });
 
+const editingChallengeId = ref(null);
 const challengeForm = useForm({
     title: "",
-    description: "",
+    problem: "",
+    objective: "",
+    context: "",
+    expected_results: "",
     requirements: "",
-    prize: "",
+    technologies_text: "",
     order: 1,
 });
+
+const prizeForm = useForm({
+    total_prize_pool: props.hackathon.total_prize_pool || "",
+    prizes: (props.hackathon.prizes && props.hackathon.prizes.length > 0)
+        ? JSON.parse(JSON.stringify(props.hackathon.prizes))
+        : [
+            { place: "1º Lugar", amount: "", description: "" },
+            { place: "2º Lugar", amount: "", description: "" },
+            { place: "3º Lugar", amount: "", description: "" },
+        ],
+    prize_details: props.hackathon.prize_details || "",
+});
+
+const addPrizeItem = () => {
+    prizeForm.prizes.push({
+        place: `${prizeForm.prizes.length + 1}º Lugar`,
+        amount: "",
+        description: "",
+    });
+};
+
+const removePrizeItem = (index) => {
+    prizeForm.prizes.splice(index, 1);
+};
+
+const submitUpdatePrizes = () => {
+    prizeForm.put(route("hackathon.manage.update", props.hackathon.id), {
+        preserveScroll: true,
+    });
+};
 
 const assignForm = useForm({
     registration_id: "",
@@ -299,13 +333,61 @@ const updateStaffRole = (memberId, newRole) => {
     });
 };
 
-const submitAddChallenge = () => {
-    challengeForm.post(route("organization.hackathon.challenges.store", props.hackathon.id), {
-        onSuccess: () => {
-            showAddChallengeModal.value = false;
-            challengeForm.reset();
-        },
-    });
+const openNewChallengeModal = () => {
+    editingChallengeId.value = null;
+    challengeForm.reset();
+    challengeForm.order = (props.hackathon.challenges?.length || 0) + 1;
+    showAddChallengeModal.value = true;
+};
+
+const openEditChallengeModal = (ch) => {
+    editingChallengeId.value = ch.id;
+    challengeForm.title = ch.title || "";
+    challengeForm.problem = ch.problem || ch.description || "";
+    challengeForm.objective = ch.objective || "";
+    challengeForm.context = ch.context || "";
+    challengeForm.expected_results = ch.expected_results || "";
+    challengeForm.requirements = ch.requirements || "";
+    challengeForm.technologies_text = Array.isArray(ch.technologies)
+        ? ch.technologies.join(", ")
+        : (ch.technologies || "");
+    challengeForm.order = ch.order || 1;
+    showAddChallengeModal.value = true;
+};
+
+const submitChallenge = () => {
+    const payload = {
+        title: challengeForm.title,
+        problem: challengeForm.problem,
+        description: challengeForm.problem,
+        objective: challengeForm.objective,
+        context: challengeForm.context,
+        expected_results: challengeForm.expected_results,
+        requirements: challengeForm.requirements,
+        technologies: challengeForm.technologies_text
+            ? challengeForm.technologies_text.split(",").map(t => t.trim()).filter(Boolean)
+            : [],
+        order: challengeForm.order,
+    };
+
+    if (editingChallengeId.value) {
+        router.put(route("organization.hackathon.challenges.update", [props.hackathon.id, editingChallengeId.value]), payload, {
+            preserveScroll: true,
+            onSuccess: () => {
+                showAddChallengeModal.value = false;
+                editingChallengeId.value = null;
+                challengeForm.reset();
+            },
+        });
+    } else {
+        router.post(route("organization.hackathon.challenges.store", props.hackathon.id), payload, {
+            preserveScroll: true,
+            onSuccess: () => {
+                showAddChallengeModal.value = false;
+                challengeForm.reset();
+            },
+        });
+    }
 };
 
 const deleteChallenge = (challengeId, title) => {
@@ -695,6 +777,12 @@ const deleteCriterion = (critId) => {
                     <button class="nav-link" :class="{ active: activeTab === 'format' }" @click="activeTab = 'format'">
                         <font-awesome-icon :icon="['fas', 'sliders']" class="me-1" />
                         Formato de Participação
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" :class="{ active: activeTab === 'prizes' }" @click="activeTab = 'prizes'">
+                        <font-awesome-icon :icon="['fas', 'trophy']" class="me-1" />
+                        Premiação
                     </button>
                 </li>
                 <li class="nav-item">
@@ -1527,16 +1615,144 @@ const deleteCriterion = (critId) => {
             </div>
 
             
+            <!-- Tab: Premiação do Hackathon -->
+            <div v-if="activeTab === 'prizes'" class="card border-0 shadow-sm rounded-3 bg-white">
+                <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h2 class="h6 fw-bold mb-0 text-dark">Premiação Geral do Hackathon</h2>
+                        <span class="text-muted small">Configure a premiação total, categorias de prêmios e regras gerais de distribuição</span>
+                    </div>
+                </div>
+
+                <div class="card-body p-4">
+                    <form @submit.prevent="submitUpdatePrizes">
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Valor Total ou Pacote da Premiação</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light text-success">
+                                        <font-awesome-icon :icon="['fas', 'trophy']" />
+                                    </span>
+                                    <input
+                                        v-model="prizeForm.total_prize_pool"
+                                        type="text"
+                                        class="form-control"
+                                        placeholder="ex: R$ 50.000 em Prêmios ou R$ 30.000 + Vagas em Aceleradora"
+                                    />
+                                </div>
+                                <div class="form-text small">Exibido em destaque nos cards e no cabeçalho do evento para atrair participantes.</div>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div>
+                                    <h3 class="h6 fw-bold text-dark mb-0">Distribuição por Categoria / Posição</h3>
+                                    <span class="text-muted small">Adicione as categorias de premiação do hackathon</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                                    @click="addPrizeItem"
+                                >
+                                    <font-awesome-icon :icon="['fas', 'plus']" />
+                                    <span>Adicionar Prêmio</span>
+                                </button>
+                            </div>
+
+                            <div v-if="prizeForm.prizes.length === 0" class="text-muted small py-3 text-center border rounded-3 bg-light">
+                                Nenhuma categoria adicionada. Clique acima para cadastrar prêmios.
+                            </div>
+
+                            <div v-else class="row g-3">
+                                <div
+                                    v-for="(pz, index) in prizeForm.prizes"
+                                    :key="index"
+                                    class="col-12"
+                                >
+                                    <div class="card border rounded-3 p-3 bg-light bg-opacity-50">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="badge bg-success-subtle text-success fw-bold">Posição / Categoria #{{ index + 1 }}</span>
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger border-0 p-1"
+                                                @click="removePrizeItem(index)"
+                                                title="Remover categoria"
+                                            >
+                                                <font-awesome-icon :icon="['fas', 'trash']" />
+                                            </button>
+                                        </div>
+                                        <div class="row g-2">
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold">Título / Colocação *</label>
+                                                <input
+                                                    v-model="pz.place"
+                                                    type="text"
+                                                    class="form-control form-control-sm"
+                                                    placeholder="ex: 1º Lugar Geral, Destaque IA"
+                                                    required
+                                                />
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold">Valor / Recompensa</label>
+                                                <input
+                                                    v-model="pz.amount"
+                                                    type="text"
+                                                    class="form-control form-control-sm"
+                                                    placeholder="ex: R$ 20.000 + Troféu"
+                                                />
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold">Descrição / Benefícios</label>
+                                                <input
+                                                    v-model="pz.description"
+                                                    type="text"
+                                                    class="form-control form-control-sm"
+                                                    placeholder="ex: Mentorias exclusivas e aceleração"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold">Regulamento e Critérios de Pagamento da Premiação</label>
+                            <textarea
+                                v-model="prizeForm.prize_details"
+                                class="form-control"
+                                rows="3"
+                                placeholder="Descreva os prazos de pagamento, critérios de elegibilidade para recebimento do prêmio, documentação necessária e tributação..."
+                            ></textarea>
+                            <div class="form-text small">Informações legais e operacionais sobre a entrega da premiação aos vencedores.</div>
+                        </div>
+
+                        <div class="d-flex justify-content-end border-top pt-3">
+                            <button
+                                type="submit"
+                                class="btn btn-primary px-4"
+                                :disabled="prizeForm.processing"
+                            >
+                                <span v-if="prizeForm.processing" class="spinner-border spinner-border-sm me-1"></span>
+                                Salvar Configurações de Premiação
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Tab: Desafios do Hackathon -->
             <div v-if="activeTab === 'challenges'" class="card border-0 shadow-sm rounded-3 bg-white">
                 <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center">
                     <div>
                         <h2 class="h6 fw-bold mb-0 text-dark">Desafios do Hackathon</h2>
-                        <span class="text-muted small">Temas, problemas e trilhas propostos para resolução pelas equipes</span>
+                        <span class="text-muted small">Problemas, oportunidades e objetivos a serem explorados e solucionados pelos participantes</span>
                     </div>
                     <button
                         type="button"
                         class="btn btn-sm btn-primary d-flex align-items-center gap-1"
-                        @click="showAddChallengeModal = true"
+                        @click="openNewChallengeModal"
                     >
                         <font-awesome-icon :icon="['fas', 'plus']" />
                         <span>Novo Desafio</span>
@@ -1551,29 +1767,83 @@ const deleteCriterion = (critId) => {
                     </div>
 
                     <div v-else class="row g-3">
-                        <div v-for="ch in hackathon.challenges" :key="ch.id" class="col-md-6">
-                            <div class="card border rounded-3 p-3 h-100 bg-light bg-opacity-25">
+                        <div v-for="ch in hackathon.challenges" :key="ch.id" class="col-12 col-lg-6">
+                            <div class="card border rounded-3 p-3 h-100 bg-light bg-opacity-25 d-flex flex-column">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <span class="badge bg-primary-subtle text-primary">Desafio #{{ ch.order }}</span>
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-danger border-0 p-1"
-                                        @click="deleteChallenge(ch.id, ch.title)"
-                                    >
-                                        <font-awesome-icon :icon="['fas', 'trash']" />
-                                    </button>
+                                    <div class="d-flex gap-1">
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-secondary border-0 p-1"
+                                            @click="openEditChallengeModal(ch)"
+                                            title="Editar desafio"
+                                        >
+                                            <font-awesome-icon :icon="['fas', 'pen-to-square']" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-danger border-0 p-1"
+                                            @click="deleteChallenge(ch.id, ch.title)"
+                                            title="Remover desafio"
+                                        >
+                                            <font-awesome-icon :icon="['fas', 'trash']" />
+                                        </button>
+                                    </div>
                                 </div>
+
                                 <h5 class="fw-bold text-dark mb-2">{{ ch.title }}</h5>
-                                <p v-if="ch.description" class="text-muted small mb-2">{{ ch.description }}</p>
+
+                                <!-- Problema -->
+                                <div class="mb-2">
+                                    <span class="small fw-semibold text-danger d-block">
+                                        <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-1" />
+                                        Problema / Oportunidade:
+                                    </span>
+                                    <p class="text-muted small mb-0">{{ ch.problem || ch.description || 'Problema não especificado.' }}</p>
+                                </div>
+
+                                <!-- Objetivo -->
+                                <div v-if="ch.objective" class="mb-2">
+                                    <span class="small fw-semibold text-primary d-block">
+                                        <font-awesome-icon :icon="['fas', 'bullseye']" class="me-1" />
+                                        Objetivo:
+                                    </span>
+                                    <p class="text-muted small mb-0">{{ ch.objective }}</p>
+                                </div>
+
+                                <!-- Contexto -->
+                                <div v-if="ch.context" class="mb-2">
+                                    <span class="small fw-semibold text-secondary d-block">Contexto & Justificativa:</span>
+                                    <p class="text-muted small mb-0">{{ ch.context }}</p>
+                                </div>
+
+                                <!-- Resultados Esperados -->
+                                <div v-if="ch.expected_results" class="mb-2">
+                                    <span class="small fw-semibold text-success d-block">
+                                        <font-awesome-icon :icon="['fas', 'chart-line']" class="me-1" />
+                                        Resultados Esperados:
+                                    </span>
+                                    <p class="text-muted small mb-0">{{ ch.expected_results }}</p>
+                                </div>
+
+                                <!-- Requisitos -->
                                 <div v-if="ch.requirements" class="mb-2">
-                                    <span class="small fw-semibold text-secondary d-block">Requisitos:</span>
+                                    <span class="small fw-semibold text-secondary d-block">Requisitos & Restrições:</span>
                                     <p class="text-muted small mb-0">{{ ch.requirements }}</p>
                                 </div>
-                                <div v-if="ch.prize" class="mt-auto pt-2 border-top">
-                                    <span class="small fw-bold text-success">
-                                        <font-awesome-icon :icon="['fas', 'gift']" class="me-1" />
-                                        Premiação: {{ ch.prize }}
-                                    </span>
+
+                                <!-- Tecnologias Relacionadas -->
+                                <div v-if="ch.technologies && ch.technologies.length > 0" class="mt-auto pt-2 border-top">
+                                    <span class="small fw-semibold text-muted d-block mb-1">Tecnologias & Áreas:</span>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <span
+                                            v-for="(tech, tIndex) in ch.technologies"
+                                            :key="tIndex"
+                                            class="badge bg-secondary-subtle text-secondary small"
+                                        >
+                                            {{ tech }}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1943,47 +2213,113 @@ const deleteCriterion = (critId) => {
             </form>
         </ModalDialog>
         
-        <!-- Modal: Novo Desafio do Hackathon -->
+        <!-- Modal: Desafio do Hackathon (Criar/Editar) -->
         <ModalDialog
             :is-visible="showAddChallengeModal"
-            title="Novo Desafio do Hackathon"
-            size="md"
+            :title="editingChallengeId ? 'Editar Desafio do Hackathon' : 'Novo Desafio do Hackathon'"
+            size="lg"
             @close="showAddChallengeModal = false"
         >
-            <form @submit.prevent="submitAddChallenge">
+            <form @submit.prevent="submitChallenge">
                 <div class="mb-3 text-muted small">
                     Hackathon: <strong class="text-dark">{{ hackathon.title }}</strong>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Título do Desafio *</label>
-                    <input v-model="challengeForm.title" type="text" class="form-control" placeholder="ex: Solução para Eficiência Energética Urbana" required />
-                </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Descrição do Problema</label>
-                    <textarea v-model="challengeForm.description" class="form-control" rows="3" placeholder="Contextualize a dor a ser resolvida..."></textarea>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Requisitos / Regras Específicas</label>
-                    <textarea v-model="challengeForm.requirements" class="form-control" rows="2" placeholder="Tecnologias obrigatórias, formato de protótipo, etc."></textarea>
-                </div>
-
-                <div class="row g-2 mb-3">
-                    <div class="col-8">
-                        <label class="form-label fw-semibold">Premiação (opcional)</label>
-                        <input v-model="challengeForm.prize" type="text" class="form-control" placeholder="ex: R$ 5.000 + Incubação" />
+                <div class="row g-3 mb-3">
+                    <div class="col-md-9">
+                        <label class="form-label fw-semibold">Título do Desafio *</label>
+                        <input
+                            v-model="challengeForm.title"
+                            type="text"
+                            class="form-control"
+                            placeholder="ex: Mobilidade Urbana Inteligente ou IA para Saúde Preventiva"
+                            required
+                        />
                     </div>
-                    <div class="col-4">
-                        <label class="form-label fw-semibold">Ordem</label>
-                        <input v-model="challengeForm.order" type="number" class="form-control" min="1" />
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Ordem de Exibição</label>
+                        <input
+                            v-model.number="challengeForm.order"
+                            type="number"
+                            class="form-control"
+                            min="1"
+                        />
                     </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Problema ou Oportunidade *</label>
+                    <textarea
+                        v-model="challengeForm.problem"
+                        class="form-control"
+                        rows="3"
+                        placeholder="Descreva a dor, gargalo ou oportunidade que os participantes deverão investigar e solucionar..."
+                        required
+                    ></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Objetivo Principal *</label>
+                    <textarea
+                        v-model="challengeForm.objective"
+                        class="form-control"
+                        rows="2"
+                        placeholder="O que se espera que a solução alcance concretamente..."
+                        required
+                    ></textarea>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Contexto & Justificativa</label>
+                        <textarea
+                            v-model="challengeForm.context"
+                            class="form-control"
+                            rows="2"
+                            placeholder="Cenário atual, dados relevantes, impacto social ou econômico..."
+                        ></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Resultados Esperados</label>
+                        <textarea
+                            v-model="challengeForm.expected_results"
+                            class="form-control"
+                            rows="2"
+                            placeholder="Protótipo navegável, modelo preditivo, plano de negócios, etc."
+                        ></textarea>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Requisitos ou Restrições Específicas</label>
+                    <textarea
+                        v-model="challengeForm.requirements"
+                        class="form-control"
+                        rows="2"
+                        placeholder="Uso de APIs específicas, licenças open-source, formatos de entrega, etc."
+                    ></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Tecnologias, Áreas ou Temas Relacionados</label>
+                    <input
+                        v-model="challengeForm.technologies_text"
+                        type="text"
+                        class="form-control"
+                        placeholder="ex: Python, Computer Vision, IoT, React Native (separados por vírgula)"
+                    />
+                    <div class="form-text small">Separe as tecnologias ou temas por vírgula para gerar tags no evento.</div>
                 </div>
 
                 <div class="d-flex justify-content-end gap-2 pt-3 border-top">
                     <button type="button" class="btn btn-secondary" @click="showAddChallengeModal = false">Cancelar</button>
-                    <button type="submit" class="btn btn-primary" :disabled="challengeForm.processing">
-                        Salvar Desafio
+                    <button
+                        type="submit"
+                        class="btn btn-primary"
+                        :disabled="challengeForm.processing || !challengeForm.title || !challengeForm.problem"
+                    >
+                        <span v-if="challengeForm.processing" class="spinner-border spinner-border-sm me-1"></span>
+                        {{ editingChallengeId ? 'Atualizar Desafio' : 'Salvar Desafio' }}
                     </button>
                 </div>
             </form>

@@ -42,7 +42,7 @@ class DashboardController extends Controller
 
         // Calculate KPIs
         $totalHackathons = $allOrgHackathons->count();
-        $activeHackathons = $allOrgHackathons->whereIn('status', ['registration', 'submission', 'voting'])->count();
+        $activeHackathons = $allOrgHackathons->whereIn('status', ['published', 'registration', 'in_progress', 'submission', 'voting'])->count();
         $finishedHackathons = $allOrgHackathons->where('status', 'finished')->count();
 
         $totalRegistrations = \App\Models\HackathonRegistration::whereIn('hackathon_id', $hackathonIds)->count();

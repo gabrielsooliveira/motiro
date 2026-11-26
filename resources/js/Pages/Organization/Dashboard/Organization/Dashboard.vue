@@ -31,7 +31,7 @@ const activeFilter = ref("all");
 const filteredHackathons = computed(() => {
     if (activeFilter.value === "all") return props.recent_hackathons;
     if (activeFilter.value === "active") {
-        return props.recent_hackathons.filter(h => ["registration", "submission", "voting"].includes(h.status));
+        return props.recent_hackathons.filter(h => ["published", "registration", "in_progress", "submission", "voting"].includes(h.status));
     }
     if (activeFilter.value === "draft") {
         return props.recent_hackathons.filter(h => h.status === "draft");

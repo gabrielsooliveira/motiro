@@ -39,6 +39,32 @@ const showRegisterModal = ref(false);
 const allowsIndividual = computed(() => props.hackathon.registration_type !== 'team_only');
 const allowsTeam = computed(() => props.hackathon.registration_type !== 'individual');
 
+const selectedTeamObj = computed(() => {
+    return props.userTeams.find(t => t.id === registrationForm.team_id);
+});
+
+const selectedTeamMembersCount = computed(() => {
+    return selectedTeamObj.value?.members?.length || 1;
+});
+
+const teamValidationError = computed(() => {
+    if (registrationForm.participation_type !== 'team' || !selectedTeamObj.value) return null;
+    const count = selectedTeamMembersCount.value;
+    const min = props.hackathon.min_team_members || 1;
+    const max = props.hackathon.max_team_members || 999;
+
+    if (count < min) {
+        return `A equipe '${selectedTeamObj.value.name}' possui ${count} integrante(s), mas este evento exige no mínimo ${min} integrantes.`;
+    }
+    if (count > max) {
+        return `A equipe '${selectedTeamObj.value.name}' possui ${count} integrantes, excedendo o limite máximo de ${max} integrantes.`;
+    }
+    if (props.hackathon.team_leader_required && !selectedTeamObj.value.leader_id) {
+        return `A equipe '${selectedTeamObj.value.name}' precisa definir um líder formal antes de concluir a inscrição.`;
+    }
+    return null;
+});
+
 const registrationForm = useForm({
     hackathon_id: props.hackathon.id,
     participation_type: props.hackathon.registration_type === 'team_only' ? 'team' : 'individual',
@@ -157,6 +183,10 @@ const getStatusBadge = (status) => {
                             </span>
                             <span v-if="hackathon.category" class="badge bg-secondary bg-opacity-10 text-secondary">
                                 {{ hackathon.category }}
+                            </span>
+                            <span v-if="hackathon.total_prize_pool" class="badge bg-success bg-opacity-10 text-success border border-success-subtle">
+                                <font-awesome-icon :icon="['fas', 'trophy']" class="me-1" />
+                                {{ hackathon.total_prize_pool }}
                             </span>
                         </div>
 
@@ -306,6 +336,24 @@ const getStatusBadge = (status) => {
             <li class="nav-item">
                 <button
                     class="nav-link"
+                    :class="{ active: activeTab === 'challenges' }"
+                    @click="activeTab = 'challenges'"
+                >
+                    Desafios ({{ hackathon.challenges ? hackathon.challenges.length : 0 }})
+                </button>
+            </li>
+            <li class="nav-item">
+                <button
+                    class="nav-link"
+                    :class="{ active: activeTab === 'prizes' }"
+                    @click="activeTab = 'prizes'"
+                >
+                    Premiação
+                </button>
+            </li>
+            <li class="nav-item">
+                <button
+                    class="nav-link"
                     :class="{ active: activeTab === 'stages' }"
                     @click="activeTab = 'stages'"
                 >
@@ -335,6 +383,36 @@ const getStatusBadge = (status) => {
         
         <div v-if="activeTab === 'overview'" class="card shadow-sm border-0">
             <div class="card-body p-4">
+                <!-- Highlights: Premiação e Desafios -->
+                <div v-if="hackathon.total_prize_pool || (hackathon.challenges && hackathon.challenges.length > 0)" class="row g-3 mb-4">
+                    <div v-if="hackathon.total_prize_pool" class="col-md-6">
+                        <div class="card border border-success-subtle bg-success-subtle bg-opacity-25 rounded-3 p-3">
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span class="text-success small fw-semibold text-uppercase">Premiação Total</span>
+                                    <h4 class="fw-bold text-success mb-0 mt-1">{{ hackathon.total_prize_pool }}</h4>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-success" @click="activeTab = 'prizes'">
+                                    Ver Premiação
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-if="hackathon.challenges && hackathon.challenges.length > 0" class="col-md-6">
+                        <div class="card border border-primary-subtle bg-primary-subtle bg-opacity-25 rounded-3 p-3">
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span class="text-primary small fw-semibold text-uppercase">Desafios Propostos</span>
+                                    <h4 class="fw-bold text-primary mb-0 mt-1">{{ hackathon.challenges.length }} Desafio(s)</h4>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary" @click="activeTab = 'challenges'">
+                                    Ver Desafios
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <h4 class="fw-bold mb-3">Regulamento e Diretrizes</h4>
                 <div v-if="hackathon.rules" class="text-secondary lh-lg mb-4 text-pre-line">
                     {{ hackathon.rules }}
@@ -369,6 +447,149 @@ const getStatusBadge = (status) => {
                                 {{ hackathon.contact_email || 'contato@motiro.test' }}
                             </p>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Aba: Desafios do Hackathon -->
+        <div v-if="activeTab === 'challenges'" class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-4 pb-3 border-bottom">
+                    <div>
+                        <h4 class="fw-bold mb-1">Desafios e Oportunidades</h4>
+                        <p class="text-muted small mb-0">Problemas reais, objetivos e requisitos para desenvolvimento das soluções pelas equipes participantes.</p>
+                    </div>
+                </div>
+
+                <div v-if="!hackathon.challenges || hackathon.challenges.length === 0" class="text-muted text-center py-5">
+                    <font-awesome-icon :icon="['fas', 'bullseye']" class="fs-1 mb-3 opacity-50" />
+                    <p class="mb-0">Nenhum desafio específico publicado para este hackathon ainda.</p>
+                </div>
+
+                <div v-else class="row g-4">
+                    <div v-for="ch in hackathon.challenges" :key="ch.id" class="col-12">
+                        <div class="card border rounded-3 p-4 bg-light bg-opacity-25 shadow-none">
+                            <div class="d-flex align-items-center gap-2 mb-3">
+                                <span class="badge bg-primary px-3 py-2 fs-7 fw-bold">Desafio #{{ ch.order }}</span>
+                                <h5 class="fw-bold text-dark mb-0">{{ ch.title }}</h5>
+                            </div>
+
+                            <!-- Problema / Oportunidade -->
+                            <div class="card border-0 bg-white p-3 rounded-3 mb-3 shadow-sm">
+                                <h6 class="fw-bold text-danger mb-2">
+                                    <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-2" />
+                                    Problema a Ser Resolvido
+                                </h6>
+                                <p class="text-secondary mb-0 lh-base">{{ ch.problem || ch.description || 'Problema não especificado.' }}</p>
+                            </div>
+
+                            <!-- Objetivo Principal -->
+                            <div v-if="ch.objective" class="card border-0 bg-white p-3 rounded-3 mb-3 shadow-sm">
+                                <h6 class="fw-bold text-primary mb-2">
+                                    <font-awesome-icon :icon="['fas', 'bullseye']" class="me-2" />
+                                    Objetivo da Solução
+                                </h6>
+                                <p class="text-secondary mb-0 lh-base">{{ ch.objective }}</p>
+                            </div>
+
+                            <!-- Contexto e Resultados em 2 colunas -->
+                            <div v-if="ch.context || ch.expected_results" class="row g-3 mb-3">
+                                <div v-if="ch.context" class="col-md-6">
+                                    <div class="card border-0 bg-white p-3 rounded-3 h-100 shadow-sm">
+                                        <h6 class="fw-bold text-secondary mb-2">
+                                            <font-awesome-icon :icon="['fas', 'circle-info']" class="me-2" />
+                                            Contexto & Justificativa
+                                        </h6>
+                                        <p class="text-muted small mb-0 lh-base">{{ ch.context }}</p>
+                                    </div>
+                                </div>
+                                <div v-if="ch.expected_results" class="col-md-6">
+                                    <div class="card border-0 bg-white p-3 rounded-3 h-100 shadow-sm">
+                                        <h6 class="fw-bold text-success mb-2">
+                                            <font-awesome-icon :icon="['fas', 'chart-line']" class="me-2" />
+                                            Resultados Esperados
+                                        </h6>
+                                        <p class="text-muted small mb-0 lh-base">{{ ch.expected_results }}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Requisitos e Restrições -->
+                            <div v-if="ch.requirements" class="card border-0 bg-white p-3 rounded-3 mb-3 shadow-sm">
+                                <h6 class="fw-bold text-secondary mb-2">
+                                    <font-awesome-icon :icon="['fas', 'list-check']" class="me-2" />
+                                    Requisitos & Restrições Específicas
+                                </h6>
+                                <p class="text-muted small mb-0 lh-base">{{ ch.requirements }}</p>
+                            </div>
+
+                            <!-- Tecnologias e Áreas de Conhecimento -->
+                            <div v-if="ch.technologies && ch.technologies.length > 0" class="pt-2">
+                                <span class="small fw-semibold text-muted d-block mb-2">Tecnologias, Ferramentas ou Áreas Relacionadas:</span>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <span
+                                        v-for="(tech, tIndex) in ch.technologies"
+                                        :key="tIndex"
+                                        class="badge bg-secondary-subtle text-secondary px-2 py-1"
+                                    >
+                                        {{ tech }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Aba: Premiação do Hackathon -->
+        <div v-if="activeTab === 'prizes'" class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-4 pb-3 border-bottom">
+                    <div>
+                        <h4 class="fw-bold mb-1">Premiação Geral</h4>
+                        <p class="text-muted small mb-0">Reconhecimento, prêmios em dinheiro e oportunidades para as equipes vencedoras.</p>
+                    </div>
+                    <div v-if="hackathon.total_prize_pool" class="badge bg-success-subtle text-success border border-success-subtle fs-6 px-3 py-2">
+                        <font-awesome-icon :icon="['fas', 'trophy']" class="me-2" />
+                        Pool Total: {{ hackathon.total_prize_pool }}
+                    </div>
+                </div>
+
+                <div v-if="(!hackathon.prizes || hackathon.prizes.length === 0) && !hackathon.total_prize_pool && !hackathon.prize_details" class="text-muted text-center py-5">
+                    <font-awesome-icon :icon="['fas', 'trophy']" class="fs-1 mb-3 opacity-50" />
+                    <p class="mb-0">Os detalhes da premiação deste hackathon serão divulgados em breve.</p>
+                </div>
+
+                <div v-else>
+                    <!-- Cards de Distribuição dos Prêmios -->
+                    <div v-if="hackathon.prizes && hackathon.prizes.length > 0" class="row g-3 mb-4">
+                        <div
+                            v-for="(pz, pIndex) in hackathon.prizes"
+                            :key="pIndex"
+                            class="col-12 col-md-6 col-lg-4"
+                        >
+                            <div class="card border rounded-3 p-4 h-100 bg-light bg-opacity-25 shadow-none d-flex flex-column">
+                                <div class="d-flex align-items-center justify-content-between mb-3">
+                                    <span class="badge bg-success text-white px-3 py-1">
+                                        {{ pz.place || pz.title || `${pIndex + 1}º Lugar` }}
+                                    </span>
+                                    <font-awesome-icon :icon="['fas', 'award']" class="text-warning fs-4" />
+                                </div>
+                                <h3 v-if="pz.amount" class="h4 fw-bold text-success mb-2">{{ pz.amount }}</h3>
+                                <p v-if="pz.description" class="text-secondary small mb-0 mt-auto">{{ pz.description }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Detalhes e Regulamento da Premiação -->
+                    <div v-if="hackathon.prize_details" class="card border-0 bg-light rounded-3 p-4 mt-3">
+                        <h6 class="fw-bold text-dark mb-2">
+                            <font-awesome-icon :icon="['fas', 'circle-info']" class="text-primary me-2" />
+                            Regras e Condições de Premiação
+                        </h6>
+                        <p class="text-secondary small mb-0 lh-base text-pre-line">{{ hackathon.prize_details }}</p>
                     </div>
                 </div>
             </div>
@@ -484,6 +705,16 @@ const getStatusBadge = (status) => {
                         <small class="text-muted d-block mt-1">
                             A equipe deve cumprir entre {{ hackathon.min_team_members }} e {{ hackathon.max_team_members }} integrantes.
                         </small>
+
+                        <div v-if="teamValidationError" class="alert alert-warning py-2 px-3 small mt-2 mb-0">
+                            <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-1" />
+                            {{ teamValidationError }}
+                            <div v-if="selectedTeamObj" class="mt-1">
+                                <Link :href="route('participant.guilds.show', selectedTeamObj.id)" class="fw-bold text-decoration-none">
+                                    Gerenciar Integrantes da Equipe &rarr;
+                                </Link>
+                            </div>
+                        </div>
                     </template>
                     <template v-else>
                         <div class="alert alert-warning py-2 small mb-2">
@@ -512,7 +743,7 @@ const getStatusBadge = (status) => {
                     <button
                         type="submit"
                         class="btn btn-primary"
-                        :disabled="registrationForm.processing || (registrationForm.participation_type === 'team' && userTeams.length === 0)"
+                        :disabled="registrationForm.processing || (registrationForm.participation_type === 'team' && (userTeams.length === 0 || !registrationForm.team_id || Boolean(teamValidationError)))"
                     >
                         Confirmar Inscrição
                     </button>

@@ -35,6 +35,17 @@ import SidebarBase from "@/js/Components/Sidebar/SidebarBase.vue";
                                 <span>Guilds</span>
                             </Link>
                         </li>
+                        <li class="nav-item">
+                            <Link
+                                class="nav-link-custom"
+                                :href="route('participant.my_hackathons')"
+                                :class="{ active: $page.url.startsWith('/participant/meus-hackathons') || $page.url.startsWith('/meus-hackathons') }"
+                                @click="closeMenu"
+                            >
+                                <font-awesome-icon :icon="['fas', 'trophy']" class="nav-icon" />
+                                <span>Meus Hackathons</span>
+                            </Link>
+                        </li>
                     </ul>
                 </div>
 

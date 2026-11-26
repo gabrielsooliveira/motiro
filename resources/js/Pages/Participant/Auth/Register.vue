@@ -76,7 +76,7 @@ const submit = () => {
 
         <!-- Senha e Confirmação -->
         <div class="row g-2 mb-3">
-            <div class="col-12 col-sm-6">
+            <div class="col-12">
                 <label class="form-label fw-semibold text-white small" for="password">Senha *</label>
                 <div class="input-group">
                     <input
@@ -108,7 +108,7 @@ const submit = () => {
                 </div>
             </div>
 
-            <div class="col-12 col-sm-6">
+            <div class="col-12">
                 <label class="form-label fw-semibold text-white small" for="password_confirmation">Confirmar Senha *</label>
                 <div class="input-group">
                     <input

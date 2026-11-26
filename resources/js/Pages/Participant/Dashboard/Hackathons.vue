@@ -51,6 +51,32 @@ const allowsTeam = computed(() => {
     return selectedHackathon.value.registration_type !== "individual";
 });
 
+const selectedTeamObj = computed(() => {
+    return props.userTeams.find(t => t.id === registrationForm.team_id);
+});
+
+const selectedTeamMembersCount = computed(() => {
+    return selectedTeamObj.value?.members?.length || 1;
+});
+
+const teamValidationError = computed(() => {
+    if (registrationForm.participation_type !== 'team' || !selectedTeamObj.value || !selectedHackathon.value) return null;
+    const count = selectedTeamMembersCount.value;
+    const min = selectedHackathon.value.min_team_members || 1;
+    const max = selectedHackathon.value.max_team_members || 999;
+
+    if (count < min) {
+        return `A equipe '${selectedTeamObj.value.name}' possui ${count} integrante(s), mas este evento exige no mínimo ${min} integrantes.`;
+    }
+    if (count > max) {
+        return `A equipe '${selectedTeamObj.value.name}' possui ${count} integrantes, excedendo o limite máximo de ${max} integrantes.`;
+    }
+    if (selectedHackathon.value.team_leader_required && !selectedTeamObj.value.leader_id) {
+        return `A equipe '${selectedTeamObj.value.name}' precisa definir um líder formal antes de concluir a inscrição.`;
+    }
+    return null;
+});
+
 function openRegisterModal(hackathon) {
     selectedHackathon.value = hackathon;
     registrationForm.hackathon_id = hackathon.id;
@@ -185,9 +211,19 @@ function submitRegistration() {
                     <select id="teamSelector" v-model="registrationForm.team_id" class="form-select" required>
                         <option value="" disabled>Escolha uma equipe...</option>
                         <option v-for="team in userTeams" :key="team.id" :value="team.id">
-                            {{ team.name }}
+                            {{ team.name }} ({{ team.members ? team.members.length : 1 }} integrante(s))
                         </option>
                     </select>
+
+                    <div v-if="teamValidationError" class="alert alert-warning py-2 px-3 small mt-2 mb-0">
+                        <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-1" />
+                        {{ teamValidationError }}
+                        <div v-if="selectedTeamObj" class="mt-1">
+                            <Link :href="route('participant.guilds.show', selectedTeamObj.id)" class="fw-bold text-decoration-none">
+                                Gerenciar Integrantes da Equipe &rarr;
+                            </Link>
+                        </div>
+                    </div>
                 </div>
 
                 <div v-else class="alert alert-warning small mb-0">
@@ -196,6 +232,11 @@ function submitRegistration() {
                     <span class="d-block mt-1">
                         Crie uma equipe antes de realizar a inscrição por equipe.
                     </span>
+                    <div class="mt-2">
+                        <Link :href="route('participant.guilds.index')" class="btn btn-sm btn-outline-primary">
+                            Criar Nova Equipe
+                        </Link>
+                    </div>
                 </div>
 
                 <div v-if="registrationForm.errors.team_id" class="text-danger small mt-1">
@@ -218,7 +259,7 @@ function submitRegistration() {
                 </button>
 
                 <button type="submit" class="btn btn-primary"
-                    :disabled="registrationForm.processing || (registrationForm.participation_type === 'team' && !registrationForm.team_id)">
+                    :disabled="registrationForm.processing || (registrationForm.participation_type === 'team' && (userTeams.length === 0 || !registrationForm.team_id || Boolean(teamValidationError)))">
                     <span v-if="registrationForm.processing" class="spinner-border spinner-border-sm me-1" role="status"
                         aria-hidden="true"></span>
                     Confirmar Inscrição

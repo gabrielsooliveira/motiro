@@ -44,6 +44,15 @@ class HackathonGroup extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::creating(function ($group) {
+            if (empty($group->slug) && !empty($group->name)) {
+                $group->slug = \Illuminate\Support\Str::slug($group->name) . '-' . substr($group->hackathon_id ?: \Illuminate\Support\Str::random(6), 0, 8);
+            }
+        });
+    }
+
     public function hackathon(): BelongsTo
     {
         return $this->belongsTo(Hackathon::class, 'hackathon_id');

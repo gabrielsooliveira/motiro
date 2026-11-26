@@ -6,24 +6,24 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\EvaluationCriterion;
 use App\Models\Hackathon;
+use App\Models\HackathonChallenge;
 use App\Models\HackathonStage;
 use App\Models\Organization;
 use App\Services\AuditService;
+use App\Services\ContextService;
 use App\Services\EvaluationService;
-use App\Services\RegistrationService;
+use App\Services\HackathonService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
-use App\Services\HackathonService;
 use Inertia\Response;
 
 class HackathonController extends Controller
 {
     public function __construct(
-        protected RegistrationService $registrationService,
         protected EvaluationService $evaluationService,
         protected HackathonService $hackathonService
     ) {}
@@ -159,8 +159,9 @@ class HackathonController extends Controller
             return redirect()->route('organization.select')->with('error', 'Você precisa estar vinculado a uma instituição como administrador para criar um Hackathon.');
         }
 
-        $activeOrgId = $request->session()->get('active_organization_id');
-        $activeOrganization = $organizations->firstWhere('id', $activeOrgId) ?? $organizations->first();
+        $activeOrganization = ContextService::getActiveOrganization($request)
+            ?? $organizations->firstWhere('id', $request->session()->get('active_organization_id'))
+            ?? $organizations->first();
 
         return Inertia::render('Organization/Dashboard/Hackathon/Create', [
             'organizations' => $organizations,
@@ -182,6 +183,10 @@ class HackathonController extends Controller
             'category' => 'nullable|string|max:100',
             'modality' => 'required|in:presential,online,hybrid',
             'location' => 'nullable|string|max:255',
+            'external_website' => 'nullable|url|max:255',
+            'contact_email' => 'nullable|email|max:255',
+            'contact_phone' => 'nullable|string|max:50',
+            'livestream_url' => 'nullable|url|max:255',
             'status' => 'nullable|string|in:draft,published,registration,submission,voting,finished',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
@@ -201,6 +206,13 @@ class HackathonController extends Controller
             'max_teams' => 'nullable|integer|min:1',
             'max_participants' => 'nullable|integer|min:1',
             'rules' => 'nullable|string',
+            'total_prize_pool' => 'nullable|string|max:255',
+            'prizes' => 'nullable|array',
+            'prizes.*.title' => 'nullable|string|max:255',
+            'prizes.*.place' => 'nullable|string|max:255',
+            'prizes.*.amount' => 'nullable|string|max:255',
+            'prizes.*.description' => 'nullable|string',
+            'prize_details' => 'nullable|string',
             'stages' => 'nullable|array',
             'stages.*.name' => 'required|string|max:255',
             'stages.*.description' => 'nullable|string',
@@ -215,6 +227,15 @@ class HackathonController extends Controller
             'criteria.*.min_score' => 'nullable|numeric',
             'criteria.*.max_score' => 'nullable|numeric',
             'criteria.*.order' => 'nullable|integer',
+            'challenges' => 'nullable|array',
+            'challenges.*.title' => 'required_with:challenges|string|max:255',
+            'challenges.*.problem' => 'nullable|string',
+            'challenges.*.objective' => 'nullable|string',
+            'challenges.*.context' => 'nullable|string',
+            'challenges.*.expected_results' => 'nullable|string',
+            'challenges.*.requirements' => 'nullable|string',
+            'challenges.*.technologies' => 'nullable|array',
+            'challenges.*.order' => 'nullable|integer',
         ]);
 
         $organization = Organization::findOrFail($validated['organization_id']);
@@ -392,6 +413,89 @@ class HackathonController extends Controller
     }
 
     /**
+     * Store a new challenge for an existing hackathon
+     */
+    public function storeChallenge(Request $request, string $id): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        if (!\Illuminate\Support\Facades\Gate::allows('manageStages', $hackathon)) {
+            abort(403, 'Acesso não autorizado para gerenciar desafios deste Hackathon.');
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'problem' => 'nullable|string',
+            'objective' => 'nullable|string',
+            'context' => 'nullable|string',
+            'expected_results' => 'nullable|string',
+            'requirements' => 'nullable|string',
+            'technologies' => 'nullable|array',
+            'order' => 'nullable|integer',
+        ]);
+
+        try {
+            $this->hackathonService->storeChallenge($hackathon, $validated, Auth::user());
+
+            return redirect()->back()->with('success', 'Desafio adicionado com sucesso!');
+        } catch (\Exception $e) {
+            return redirect()->back()->withErrors(['title' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Update an existing challenge
+     */
+    public function updateChallenge(Request $request, string $id, string $challengeId): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        if (!\Illuminate\Support\Facades\Gate::allows('manageStages', $hackathon)) {
+            abort(403, 'Acesso não autorizado para alterar desafios deste Hackathon.');
+        }
+
+        $challenge = HackathonChallenge::where('hackathon_id', $hackathon->id)->findOrFail($challengeId);
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'problem' => 'nullable|string',
+            'objective' => 'nullable|string',
+            'context' => 'nullable|string',
+            'expected_results' => 'nullable|string',
+            'requirements' => 'nullable|string',
+            'technologies' => 'nullable|array',
+            'order' => 'nullable|integer',
+        ]);
+
+        try {
+            $this->hackathonService->updateChallenge($challenge, $validated, Auth::user());
+
+            return redirect()->back()->with('success', 'Desafio atualizado com sucesso!');
+        } catch (\Exception $e) {
+            return redirect()->back()->withErrors(['title' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Delete an existing challenge
+     */
+    public function destroyChallenge(string $id, string $challengeId): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        if (!\Illuminate\Support\Facades\Gate::allows('manageStages', $hackathon)) {
+            abort(403, 'Acesso não autorizado para remover desafios deste Hackathon.');
+        }
+
+        $challenge = HackathonChallenge::where('hackathon_id', $hackathon->id)->findOrFail($challengeId);
+
+        try {
+            $this->hackathonService->deleteChallenge($challenge, Auth::user());
+
+            return redirect()->back()->with('success', 'Desafio removido com sucesso!');
+        } catch (\Exception $e) {
+            return redirect()->back()->withErrors(['challenge' => $e->getMessage()]);
+        }
+    }
+
+    /**
      * Update hackathon settings
      */
     public function update(Request $request, string $id): RedirectResponse
@@ -407,7 +511,18 @@ class HackathonController extends Controller
             'category' => 'nullable|string|max:100',
             'modality' => 'sometimes|in:presential,online,hybrid',
             'location' => 'nullable|string|max:255',
+            'external_website' => 'nullable|url|max:255',
+            'contact_email' => 'nullable|email|max:255',
+            'contact_phone' => 'nullable|string|max:50',
+            'livestream_url' => 'nullable|url|max:255',
             'status' => 'nullable|string|in:draft,published,registration,submission,voting,finished',
+            'total_prize_pool' => 'nullable|string|max:255',
+            'prizes' => 'nullable|array',
+            'prizes.*.title' => 'nullable|string|max:255',
+            'prizes.*.place' => 'nullable|string|max:255',
+            'prizes.*.amount' => 'nullable|string|max:255',
+            'prizes.*.description' => 'nullable|string',
+            'prize_details' => 'nullable|string',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
             'registration_start_date' => 'nullable|date',

@@ -92,6 +92,14 @@ const registrationDeadlineFormatted = computed(() => {
                 <span class="badge bg-secondary-subtle text-secondary">
                     {{ participationLabel }}
                 </span>
+                <span v-if="hackathon.total_prize_pool" class="badge bg-success-subtle text-success border border-success-subtle">
+                    <font-awesome-icon :icon="['fas', 'trophy']" class="me-1" />
+                    {{ hackathon.total_prize_pool }}
+                </span>
+                <span v-if="hackathon.challenges && hackathon.challenges.length > 0" class="badge bg-info-subtle text-info border border-info-subtle">
+                    <font-awesome-icon :icon="['fas', 'bullseye']" class="me-1" />
+                    {{ hackathon.challenges.length }} {{ hackathon.challenges.length === 1 ? 'desafio' : 'desafios' }}
+                </span>
             </div>
 
             <!-- Title -->

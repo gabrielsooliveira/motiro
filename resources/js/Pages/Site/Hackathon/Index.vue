@@ -1,8 +1,9 @@
 <script setup>
 import { Head, router } from "@inertiajs/vue3";
+import { ref } from "vue";
 import HackathonDiscoveryCard from "@/js/Components/Hackathon/HackathonDiscoveryCard.vue";
 
-defineProps({
+const props = defineProps({
     hackathons: {
         type: Object,
         default: () => ({ data: [] }),
@@ -13,8 +14,18 @@ defineProps({
     },
 });
 
+const searchQuery = ref(props.filters?.search || "");
+
+const handleSearch = () => {
+    router.get(
+        route("hackathon.index"),
+        { search: searchQuery.value },
+        { preserveState: true, preserveScroll: true }
+    );
+};
+
 const onRegister = (hackathon) => {
-    router.visit(route("hackathon.show", hackathon.slug));
+    router.visit(route("hackathon.show", hackathon.slug || hackathon.id));
 };
 </script>
 
@@ -30,12 +41,13 @@ const onRegister = (hackathon) => {
                 <p class="text-muted mb-0 small">Participe de desafios, colabore em equipe e crie projetos de impacto.</p>
             </div>
             <div class="col-12 col-md-6 col-lg-7">
-                <form @submit.prevent class="px-md-3">
+                <form @submit.prevent="handleSearch" class="px-md-3">
                     <div class="input-group">
                         <input 
+                            v-model="searchQuery"
                             class="form-control py-2 px-3 fs-7 border-end-0 rounded-start-pill shadow-none" 
                             type="search" 
-                            placeholder="Pesquisar Hackathons" 
+                            placeholder="Pesquisar Hackathons..." 
                             aria-label="Pesquisar Hackathons"
                         >
                         <button class="btn btn-primary px-4 rounded-end-pill" type="submit" aria-label="Pesquisar Hackathons">

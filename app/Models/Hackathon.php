@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,6 +28,9 @@ class Hackathon extends Model
         'livestream_url',
         'rules_file',
         'rules',
+        'total_prize_pool',
+        'prizes',
+        'prize_details',
         'category',
         'tags',
         'location',
@@ -60,10 +64,17 @@ class Hackathon extends Model
         'results_published',
     ];
 
+    protected $appends = [
+        'is_registration_open',
+        'is_registration_closed',
+        'is_in_progress',
+    ];
+
     protected function casts(): array
     {
         return [
             'tags' => 'array',
+            'prizes' => 'array',
             'start_date' => 'datetime',
             'end_date' => 'datetime',
             'registration_start_date' => 'datetime',
@@ -82,6 +93,49 @@ class Hackathon extends Model
             'submissions_reopened' => 'boolean',
             'results_published' => 'boolean',
         ];
+    }
+
+    public function getIsRegistrationOpenAttribute(): bool
+    {
+        if ($this->status === 'registration') {
+            return true;
+        }
+
+        if ($this->status === 'published' && $this->registration_start_date) {
+            $now = Carbon::now();
+            $hasStarted = $now->gte($this->registration_start_date);
+            $hasNotEnded = !$this->registration_end_date || $now->lte($this->registration_end_date);
+            return $hasStarted && $hasNotEnded;
+        }
+
+        return false;
+    }
+
+    public function getIsRegistrationClosedAttribute(): bool
+    {
+        if (in_array($this->status, ['finished', 'cancelled'])) {
+            return true;
+        }
+
+        if ($this->registration_end_date && Carbon::now()->gt($this->registration_end_date)) {
+            return $this->status !== 'registration';
+        }
+
+        return false;
+    }
+
+    public function getIsInProgressAttribute(): bool
+    {
+        if (in_array($this->status, ['in_progress', 'submission', 'voting'])) {
+            return true;
+        }
+
+        if ($this->start_date && $this->end_date) {
+            $now = Carbon::now();
+            return $now->between($this->start_date, $this->end_date) && !in_array($this->status, ['draft', 'finished', 'cancelled']);
+        }
+
+        return false;
     }
 
     public function organization(): BelongsTo

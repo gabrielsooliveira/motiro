@@ -62,7 +62,15 @@ Route::middleware(['auth', 'org.context'])->prefix('organization')->group(functi
         Route::post('/{id}/criteria', [HackathonController::class, 'storeCriterion'])->name('criterion.store');
         Route::put('/{id}/criteria/{criterionId}', [HackathonController::class, 'updateCriterion'])->name('criterion.update');
         Route::delete('/{id}/criteria/{criterionId}', [HackathonController::class, 'destroyCriterion'])->name('criterion.destroy');
+
+        Route::post('/{id}/challenges', [HackathonController::class, 'storeChallenge'])->name('challenge.store');
+        Route::put('/{id}/challenges/{challengeId}', [HackathonController::class, 'updateChallenge'])->name('challenge.update');
+        Route::delete('/{id}/challenges/{challengeId}', [HackathonController::class, 'destroyChallenge'])->name('challenge.destroy');
     });
+
+    Route::post('/hackathons/{id}/challenges', [HackathonController::class, 'storeChallenge'])->name('organization.hackathon.challenges.store');
+    Route::put('/hackathons/{id}/challenges/{challengeId}', [HackathonController::class, 'updateChallenge'])->name('organization.hackathon.challenges.update');
+    Route::delete('/hackathons/{id}/challenges/{challengeId}', [HackathonController::class, 'destroyChallenge'])->name('organization.hackathon.challenges.destroy');
 
     // Painel do Avaliador / Juiz
     Route::prefix('judge')->name('judge.')->group(function () {

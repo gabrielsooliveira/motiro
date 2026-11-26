@@ -15,9 +15,14 @@ class HackathonChallenge extends Model
     protected $fillable = [
         'hackathon_id',
         'title',
+        'problem',
+        'objective',
+        'context',
+        'expected_results',
+        'requirements',
+        'technologies',
         'description',
         'order',
-        'requirements',
         'prize',
     ];
 
@@ -25,6 +30,7 @@ class HackathonChallenge extends Model
     {
         return [
             'order' => 'integer',
+            'technologies' => 'array',
         ];
     }
 
