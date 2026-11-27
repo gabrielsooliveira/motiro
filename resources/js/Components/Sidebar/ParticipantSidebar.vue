@@ -39,7 +39,7 @@ import SidebarBase from "@/js/Components/Sidebar/SidebarBase.vue";
                             <Link
                                 class="nav-link-custom"
                                 :href="route('participant.my_hackathons')"
-                                :class="{ active: $page.url.startsWith('/participant/meus-hackathons') || $page.url.startsWith('/meus-hackathons') }"
+                                :class="{ active: $page.url.startsWith('/participant/meus-hackathons') || $page.url.startsWith('/meus-hackathons') || $page.url.startsWith('/participant/hackathons/') }"
                                 @click="closeMenu"
                             >
                                 <font-awesome-icon :icon="['fas', 'trophy']" class="nav-icon" />
@@ -58,7 +58,7 @@ import SidebarBase from "@/js/Components/Sidebar/SidebarBase.vue";
                             <Link
                                 class="nav-link-custom"
                                 :href="route('participant.hackathon.index')"
-                                :class="{ active: $page.url.startsWith('/participant/hackathons') }"
+                                :class="{ active: $page.url.startsWith('/participant/hackathons/explore') || $page.url === '/participant/hackathons' }"
                                 @click="closeMenu"
                             >
                                 <font-awesome-icon :icon="['fas', 'magnifying-glass']" class="nav-icon" />

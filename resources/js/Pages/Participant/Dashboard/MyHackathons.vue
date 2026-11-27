@@ -190,11 +190,21 @@ const executeCancel = () => {
                                 <div class="d-flex align-items-center justify-content-end gap-2">
                                     <Link
                                         v-if="reg.hackathon"
-                                        :href="route('hackathon.show', reg.hackathon.slug)"
-                                        class="btn btn-sm btn-outline-primary"
+                                        :href="route('participant.hackathon.view', reg.hackathon.id)"
+                                        class="btn btn-sm btn-primary"
+                                        title="Acessar painel e equipe do Hackathon"
                                     >
                                         Acessar
                                     </Link>
+                                    <a
+                                        v-if="reg.hackathon"
+                                        :href="route('hackathon.show', reg.hackathon.slug)"
+                                        target="_blank"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        title="Ver página pública externa"
+                                    >
+                                        <font-awesome-icon :icon="['fas', 'arrow-up-right-from-square']" />
+                                    </a>
                                     <button
                                         v-if="reg.status !== 'cancelled' && reg.status !== 'disqualified'"
                                         type="button"

@@ -465,6 +465,19 @@ const submitCreateTeamOrg = () => {
     });
 };
 
+const handleAutoAssign = () => {
+    openConfirmation({
+        message: "Agrupamento Automático de Participantes",
+        subMessage: `O sistema irá alocar os participantes avulsos em equipes incompletas e, havendo participantes suficientes, criar novas equipes para fechar os grupos conforme a capacidade configurada (${props.hackathon.min_team_members || 1} a ${props.hackathon.max_team_members || 5} membros). Deseja continuar?`,
+        confirmText: "Executar Agrupamento",
+        onConfirm: () => {
+            router.post(route("organization.hackathon.participants.auto_assign", props.hackathon.id), {}, {
+                preserveScroll: true,
+            });
+        },
+    });
+};
+
 const submitUpdateFormat = () => {
     formatForm.put(route("hackathon.manage.update", props.hackathon.id), {
         preserveScroll: true,
@@ -896,7 +909,17 @@ const deleteCriterion = (critId) => {
                                 />
                             </div>
                         </div>
-                        <div v-if="hackathon.registration_type !== 'individual' && hackathon.allow_org_team_management">
+                        <div v-if="hackathon.registration_type !== 'individual' && hackathon.allow_org_team_management" class="d-flex align-items-center gap-2">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                                :disabled="individualRegistrations.length === 0 && incompleteTeamsCount === 0"
+                                @click="handleAutoAssign"
+                                title="Agrupar participantes avulsos e fechar equipes incompletas"
+                            >
+                                <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" />
+                                <span>Agrupamento Automático</span>
+                            </button>
                             <button
                                 type="button"
                                 class="btn btn-sm btn-primary d-flex align-items-center gap-1"

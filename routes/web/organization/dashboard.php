@@ -72,6 +72,16 @@ Route::middleware(['auth', 'org.context'])->prefix('organization')->group(functi
     Route::put('/hackathons/{id}/challenges/{challengeId}', [HackathonController::class, 'updateChallenge'])->name('organization.hackathon.challenges.update');
     Route::delete('/hackathons/{id}/challenges/{challengeId}', [HackathonController::class, 'destroyChallenge'])->name('organization.hackathon.challenges.destroy');
 
+    // Gestão de Participantes e Equipes pela Organização
+    Route::prefix('hackathons/{id}/participants')->name('organization.hackathon.participants.')->group(function () {
+        Route::post('/assign', [HackathonController::class, 'assignParticipant'])->name('assign');
+        Route::post('/transfer', [HackathonController::class, 'transferParticipant'])->name('transfer');
+        Route::delete('/{registrationId}/remove-team', [HackathonController::class, 'removeParticipantFromTeam'])->name('remove_team');
+        Route::post('/create-team', [HackathonController::class, 'createTeam'])->name('create_team');
+        Route::post('/teams/{teamId}/leader', [HackathonController::class, 'setTeamLeader'])->name('set_leader');
+        Route::post('/auto-assign', [HackathonController::class, 'autoAssign'])->name('auto_assign');
+    });
+
     // Painel do Avaliador / Juiz
     Route::prefix('judge')->name('judge.')->group(function () {
         Route::get('/', [JudgeController::class, 'index'])->name('index');

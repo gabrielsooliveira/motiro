@@ -13,7 +13,18 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/meus-hackathons', [RegistrationController::class, 'myHackathons']);
 });
 
-// Rotas de exploração de hackathons pelo participante
+// Rotas de exploração e Hub de hackathons pelo participante
 Route::middleware(['auth', 'participant.context'])->prefix('participant')->name('participant.hackathon.')->group(function () {
     Route::get('/hackathons/explore', [HackathonController::class, 'index'])->name('index');
+    Route::get('/meus-hackathons/{id}', [HackathonController::class, 'view'])->name('view');
+    Route::get('/hackathons/{id}', [HackathonController::class, 'view']);
+    Route::post('/hackathons/{id}/groups/{groupId}/request-join', [HackathonController::class, 'requestJoinGroup'])->name('group.request_join');
+    Route::post('/hackathons/{id}/groups/join-requests/{requestId}/accept', [HackathonController::class, 'acceptJoinRequest'])->name('group.request_accept');
+    Route::post('/hackathons/{id}/groups/join-requests/{requestId}/decline', [HackathonController::class, 'declineJoinRequest'])->name('group.request_decline');
+    Route::post('/hackathons/{id}/groups/create', [HackathonController::class, 'createGroup'])->name('group.create');
+    Route::post('/hackathons/{id}/groups/{groupId}/toggle-recruitment', [HackathonController::class, 'toggleGroupRecruitment'])->name('group.toggle_recruitment');
+});
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('/meus-hackathons/{id}', [HackathonController::class, 'view']);
 });

@@ -5,18 +5,24 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\EvaluationCriterion;
+use App\Models\Guild;
 use App\Models\Hackathon;
 use App\Models\HackathonChallenge;
+use App\Models\HackathonGroup;
+use App\Models\HackathonRegistration;
 use App\Models\HackathonStage;
 use App\Models\Organization;
+use App\Models\User;
 use App\Services\AuditService;
 use App\Services\ContextService;
 use App\Services\EvaluationService;
 use App\Services\HackathonService;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -619,6 +625,520 @@ class HackathonController extends Controller
         } catch (\Exception $e) {
             return redirect()->back()->withErrors(['hackathon' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Aloca um participante avulso em uma equipe existente
+     */
+    public function assignParticipant(Request $request, string $id): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        $this->authorizeAdmin($hackathon);
+
+        $validated = $request->validate([
+            'registration_id' => 'required|uuid',
+            'team_id' => 'required|uuid',
+        ]);
+
+        $registration = HackathonRegistration::where('hackathon_id', $hackathon->id)
+            ->findOrFail($validated['registration_id']);
+
+        $group = HackathonGroup::where('hackathon_id', $hackathon->id)
+            ->where(function ($q) use ($validated) {
+                $q->where('id', $validated['team_id'])
+                  ->orWhere('origin_guild_id', $validated['team_id']);
+            })
+            ->firstOrFail();
+
+        if ($hackathon->max_team_members && $group->members()->count() >= $hackathon->max_team_members) {
+            return redirect()->back()->withErrors([
+                'team_id' => "A equipe selecionada já atingiu a capacidade máxima de {$hackathon->max_team_members} integrantes."
+            ]);
+        }
+
+        DB::transaction(function () use ($group, $registration, $hackathon) {
+            $this->attachParticipantToGroup($group, $registration);
+            AuditService::log('hackathon.participant_assigned', $hackathon, null, [
+                'registration_id' => $registration->id,
+                'user_id' => $registration->user_id,
+                'group_id' => $group->id,
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+
+        return redirect()->back()->with('success', 'Participante alocado na equipe com sucesso!');
+    }
+
+    /**
+     * Transfere um participante de uma equipe para outra
+     */
+    public function transferParticipant(Request $request, string $id): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        $this->authorizeAdmin($hackathon);
+
+        $validated = $request->validate([
+            'registration_id' => 'required|uuid',
+            'target_team_id' => 'required|uuid',
+        ]);
+
+        $registration = HackathonRegistration::where('hackathon_id', $hackathon->id)
+            ->findOrFail($validated['registration_id']);
+
+        $targetGroup = HackathonGroup::where('hackathon_id', $hackathon->id)
+            ->where(function ($q) use ($validated) {
+                $q->where('id', $validated['target_team_id'])
+                  ->orWhere('origin_guild_id', $validated['target_team_id']);
+            })
+            ->firstOrFail();
+
+        if ($hackathon->max_team_members && $targetGroup->members()->count() >= $hackathon->max_team_members) {
+            return redirect()->back()->withErrors([
+                'target_team_id' => "A equipe de destino já atingiu o limite de {$hackathon->max_team_members} integrantes."
+            ]);
+        }
+
+        DB::transaction(function () use ($targetGroup, $registration, $hackathon) {
+            if ($registration->hackathon_group_id) {
+                $oldGroup = HackathonGroup::find($registration->hackathon_group_id);
+                if ($oldGroup) {
+                    $oldGroup->members()->detach($registration->user_id);
+                    if ($oldGroup->leader_id === $registration->user_id) {
+                        $nextLeader = $oldGroup->members()->first();
+                        $oldGroup->update(['leader_id' => $nextLeader?->id]);
+                    }
+                }
+            }
+
+            if ($registration->guild_id) {
+                $oldGuild = Guild::find($registration->guild_id);
+                if ($oldGuild) {
+                    $oldGuild->members()->detach($registration->user_id);
+                }
+            }
+
+            $this->attachParticipantToGroup($targetGroup, $registration);
+
+            AuditService::log('hackathon.participant_transferred', $hackathon, null, [
+                'registration_id' => $registration->id,
+                'user_id' => $registration->user_id,
+                'target_group_id' => $targetGroup->id,
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+
+        return redirect()->back()->with('success', 'Participante transferido para a nova equipe com sucesso!');
+    }
+
+    /**
+     * Remove um participante da equipe, tornando-o avulso
+     */
+    public function removeParticipantFromTeam(string $id, string $registrationId): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        $this->authorizeAdmin($hackathon);
+
+        $registration = HackathonRegistration::where('hackathon_id', $hackathon->id)
+            ->findOrFail($registrationId);
+
+        DB::transaction(function () use ($registration, $hackathon) {
+            if ($registration->hackathon_group_id) {
+                $group = HackathonGroup::find($registration->hackathon_group_id);
+                if ($group) {
+                    $group->members()->detach($registration->user_id);
+                    if ($group->leader_id === $registration->user_id) {
+                        $nextLeader = $group->members()->first();
+                        $group->update(['leader_id' => $nextLeader?->id]);
+                    }
+                }
+            }
+
+            if ($registration->guild_id) {
+                $guild = Guild::find($registration->guild_id);
+                if ($guild) {
+                    $guild->members()->detach($registration->user_id);
+                }
+            }
+
+            $isEligible = !$hackathon->requiresTeam();
+            $notes = $hackathon->requiresTeam()
+                ? 'Removido da equipe. Aguardando formação ou alocação em nova equipe.'
+                : null;
+
+            $registration->update([
+                'hackathon_group_id' => null,
+                'guild_id' => null,
+                'team_id' => null,
+                'participation_type' => 'individual',
+                'is_eligible' => $isEligible,
+                'notes' => $notes,
+            ]);
+
+            AuditService::log('hackathon.participant_removed_from_team', $hackathon, null, [
+                'registration_id' => $registration->id,
+                'user_id' => $registration->user_id,
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+
+        return redirect()->back()->with('success', 'Participante removido da equipe com sucesso!');
+    }
+
+    /**
+     * Cria uma equipe administrativamente pela organização e aloca os participantes
+     */
+    public function createTeam(Request $request, string $id): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        $this->authorizeAdmin($hackathon);
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'leader_id' => 'required|uuid|exists:users,id',
+            'description' => 'nullable|string|max:1000',
+            'member_registration_ids' => 'required|array|min:1',
+            'member_registration_ids.*' => 'uuid|exists:hackathon_registrations,id',
+        ]);
+
+        if ($hackathon->max_team_members && count($validated['member_registration_ids']) > $hackathon->max_team_members) {
+            return redirect()->back()->withErrors([
+                'member_registration_ids' => "A equipe não pode ter mais do que {$hackathon->max_team_members} integrantes."
+            ]);
+        }
+
+        DB::transaction(function () use ($hackathon, $validated) {
+            $leader = User::findOrFail($validated['leader_id']);
+
+            $guild = Guild::create([
+                'name' => $validated['name'],
+                'slug' => Str::slug($validated['name']) . '-' . Str::random(6),
+                'description' => $validated['description'] ?? null,
+                'creator_id' => $leader->id,
+                'leader_id' => $leader->id,
+                'status' => 'active',
+                'is_looking_for_members' => count($validated['member_registration_ids']) < ($hackathon->max_team_members ?: 5),
+            ]);
+
+            $group = HackathonGroup::create([
+                'hackathon_id' => $hackathon->id,
+                'origin_guild_id' => $guild->id,
+                'origin_team_id' => $guild->id,
+                'name' => $validated['name'],
+                'slug' => Str::slug($validated['name']) . '-' . substr($hackathon->id, 0, 8) . '-' . Str::random(4),
+                'description' => $validated['description'] ?? null,
+                'leader_id' => $leader->id,
+                'status' => 'active',
+            ]);
+
+            $registrations = HackathonRegistration::where('hackathon_id', $hackathon->id)
+                ->whereIn('id', $validated['member_registration_ids'])
+                ->get();
+
+            foreach ($registrations as $reg) {
+                $role = ($reg->user_id === $leader->id) ? 'leader' : 'member';
+
+                $group->members()->syncWithoutDetaching([
+                    $reg->user_id => [
+                        'id' => (string) Str::uuid(),
+                        'role' => $role,
+                        'joined_at' => now(),
+                    ]
+                ]);
+
+                $guild->members()->syncWithoutDetaching([
+                    $reg->user_id => [
+                        'id' => (string) Str::uuid(),
+                        'role' => $role,
+                        'joined_at' => now(),
+                    ]
+                ]);
+
+                $reg->update([
+                    'hackathon_group_id' => $group->id,
+                    'guild_id' => $guild->id,
+                    'team_id' => $guild->id,
+                    'participation_type' => 'team',
+                    'is_eligible' => true,
+                    'notes' => null,
+                ]);
+            }
+
+            AuditService::log('hackathon.team_created_by_org', $hackathon, null, [
+                'group_id' => $group->id,
+                'name' => $group->name,
+                'leader_id' => $leader->id,
+                'members_count' => $registrations->count(),
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+
+        return redirect()->back()->with('success', 'Equipe criada e integrantes alocados com sucesso!');
+    }
+
+    /**
+     * Define ou altera o líder de uma equipe no evento
+     */
+    public function setTeamLeader(Request $request, string $id, string $teamId): RedirectResponse
+    {
+        $hackathon = Hackathon::findOrFail($id);
+        $this->authorizeAdmin($hackathon);
+
+        $validated = $request->validate([
+            'leader_id' => 'required|uuid|exists:users,id',
+        ]);
+
+        $group = HackathonGroup::where('hackathon_id', $hackathon->id)
+            ->where(function ($q) use ($teamId) {
+                $q->where('id', $teamId)
+                  ->orWhere('origin_guild_id', $teamId);
+            })
+            ->firstOrFail();
+
+        if (!$group->members()->where('users.id', $validated['leader_id'])->exists()) {
+            return redirect()->back()->withErrors(['leader_id' => 'O usuário selecionado não é integrante desta equipe.']);
+        }
+
+        DB::transaction(function () use ($group, $validated, $hackathon) {
+            $group->update(['leader_id' => $validated['leader_id']]);
+
+            // Atualiza role no pivô do grupo
+            $group->members()->updateExistingPivot($validated['leader_id'], ['role' => 'leader']);
+
+            if ($group->origin_guild_id) {
+                $guild = Guild::find($group->origin_guild_id);
+                if ($guild) {
+                    $guild->update(['leader_id' => $validated['leader_id']]);
+                    if ($guild->members()->where('users.id', $validated['leader_id'])->exists()) {
+                        $guild->members()->updateExistingPivot($validated['leader_id'], ['role' => 'leader']);
+                    }
+                }
+            }
+
+            AuditService::log('hackathon.team_leader_updated', $hackathon, null, [
+                'group_id' => $group->id,
+                'new_leader_id' => $validated['leader_id'],
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+
+        return redirect()->back()->with('success', 'Líder da equipe atualizado com sucesso!');
+    }
+
+    /**
+     * Rotina de Agrupamento Automático de Participantes Avulsos e Fechamento de Equipes
+     */
+    public function autoAssign(Request $request, string $id): RedirectResponse
+    {
+        $hackathon = Hackathon::with(['groups.members'])->findOrFail($id);
+        $this->authorizeAdmin($hackathon);
+
+        $minMembers = max(1, $hackathon->min_team_members ?: 1);
+        $maxMembers = max($minMembers, $hackathon->max_team_members ?: 5);
+
+        // Obter todas as inscrições ativas e individuais (sem grupo)
+        $unassignedRegistrations = HackathonRegistration::where('hackathon_id', $hackathon->id)
+            ->whereNull('hackathon_group_id')
+            ->where('status', '!=', 'cancelled')
+            ->with('user')
+            ->get();
+
+        if ($unassignedRegistrations->isEmpty()) {
+            return redirect()->back()->with('info', 'Não há participantes avulsos para agrupar.');
+        }
+
+        $allocatedCount = 0;
+        $teamsCompletedCount = 0;
+        $teamsCreatedCount = 0;
+
+        DB::transaction(function () use (
+            $hackathon,
+            $unassignedRegistrations,
+            $minMembers,
+            $maxMembers,
+            &$allocatedCount,
+            &$teamsCompletedCount,
+            &$teamsCreatedCount
+        ) {
+            $pool = $unassignedRegistrations->all();
+
+            // 1. Preencher equipes incompletas existentes que estejam abaixo do min_team_members
+            $existingGroups = $hackathon->groups()->with('members')->get();
+            $incompleteGroups = $existingGroups->filter(function ($g) use ($minMembers) {
+                return $g->members->count() < $minMembers;
+            });
+
+            foreach ($incompleteGroups as $group) {
+                $needed = $minMembers - $group->members->count();
+                while ($needed > 0 && count($pool) > 0) {
+                    $reg = array_shift($pool);
+                    $this->attachParticipantToGroup($group, $reg);
+                    $allocatedCount++;
+                    $needed--;
+                }
+                if ($group->members()->count() >= $minMembers) {
+                    $teamsCompletedCount++;
+                }
+            }
+
+            // 2. Se os avulsos restantes forem insuficientes para formar uma nova equipe (< minMembers),
+            // tenta alocá-los em grupos com vagas existentes
+            if (count($pool) > 0 && count($pool) < $minMembers) {
+                $groupsWithVacancy = $hackathon->groups()->with('members')->get()->filter(function ($g) use ($maxMembers) {
+                    return $g->members->count() < $maxMembers;
+                });
+
+                foreach ($groupsWithVacancy as $group) {
+                    while ($group->members()->count() < $maxMembers && count($pool) > 0) {
+                        $reg = array_shift($pool);
+                        $this->attachParticipantToGroup($group, $reg);
+                        $allocatedCount++;
+                    }
+                    if (count($pool) === 0) {
+                        break;
+                    }
+                }
+            }
+
+            // 3. Criar novas equipes para os avulsos restantes
+            $targetSize = min($maxMembers, max($minMembers, 3));
+            while (count($pool) >= $minMembers) {
+                $take = min(count($pool), $targetSize);
+
+                // Se sobrar um resíduo menor que o mínimo após essa retirada, absorve no grupo atual se couber
+                if (count($pool) - $take > 0 && count($pool) - $take < $minMembers) {
+                    $overflow = count($pool) - $take;
+                    if ($take + $overflow <= $maxMembers) {
+                        $take += $overflow;
+                    }
+                }
+
+                $slice = array_splice($pool, 0, $take);
+                $firstReg = $slice[0];
+                $leaderUser = $firstReg->user;
+                $teamNumber = $hackathon->groups()->count() + $teamsCreatedCount + 1;
+                $teamName = "Squad " . $teamNumber;
+
+                $guild = Guild::create([
+                    'name' => $teamName,
+                    'slug' => Str::slug($teamName) . '-' . Str::random(6),
+                    'creator_id' => $leaderUser->id,
+                    'leader_id' => $leaderUser->id,
+                    'status' => 'active',
+                    'is_looking_for_members' => count($slice) < $maxMembers,
+                ]);
+
+                $group = HackathonGroup::create([
+                    'hackathon_id' => $hackathon->id,
+                    'origin_guild_id' => $guild->id,
+                    'origin_team_id' => $guild->id,
+                    'name' => $teamName,
+                    'slug' => Str::slug($teamName) . '-' . substr($hackathon->id, 0, 8) . '-' . Str::random(4),
+                    'leader_id' => $leaderUser->id,
+                    'status' => 'active',
+                ]);
+
+                foreach ($slice as $reg) {
+                    $isLeader = ($reg->user_id === $leaderUser->id);
+                    $role = $isLeader ? 'leader' : 'member';
+
+                    $group->members()->syncWithoutDetaching([
+                        $reg->user_id => [
+                            'id' => (string) Str::uuid(),
+                            'role' => $role,
+                            'joined_at' => now(),
+                        ]
+                    ]);
+
+                    $guild->members()->syncWithoutDetaching([
+                        $reg->user_id => [
+                            'id' => (string) Str::uuid(),
+                            'role' => $role,
+                            'joined_at' => now(),
+                        ]
+                    ]);
+
+                    $reg->update([
+                        'hackathon_group_id' => $group->id,
+                        'guild_id' => $guild->id,
+                        'team_id' => $guild->id,
+                        'participation_type' => 'team',
+                        'is_eligible' => true,
+                        'notes' => null,
+                    ]);
+
+                    $allocatedCount++;
+                }
+
+                $teamsCreatedCount++;
+            }
+
+            // 4. Se ainda restarem avulsos que não puderam formar equipe, distribui nas vagas existentes
+            if (count($pool) > 0) {
+                $anyGroupWithVacancy = $hackathon->groups()->with('members')->get()->filter(function ($g) use ($maxMembers) {
+                    return $g->members->count() < $maxMembers;
+                });
+
+                foreach ($anyGroupWithVacancy as $group) {
+                    while ($group->members()->count() < $maxMembers && count($pool) > 0) {
+                        $reg = array_shift($pool);
+                        $this->attachParticipantToGroup($group, $reg);
+                        $allocatedCount++;
+                    }
+                    if (count($pool) === 0) {
+                        break;
+                    }
+                }
+            }
+
+            AuditService::log('hackathon.auto_assign_completed', $hackathon, null, [
+                'allocated_count' => $allocatedCount,
+                'teams_completed' => $teamsCompletedCount,
+                'teams_created' => $teamsCreatedCount,
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+
+        return redirect()->back()->with(
+            'success',
+            "Agrupamento concluído! {$allocatedCount} participantes foram alocados, {$teamsCompletedCount} equipes foram completadas e {$teamsCreatedCount} novas equipes foram formadas."
+        );
+    }
+
+    /**
+     * Auxiliar para vincular participante a um HackathonGroup e Guild correspondente
+     */
+    private function attachParticipantToGroup(HackathonGroup $group, HackathonRegistration $registration): void
+    {
+        $group->members()->syncWithoutDetaching([
+            $registration->user_id => [
+                'id' => (string) Str::uuid(),
+                'role' => 'member',
+                'joined_at' => now(),
+            ]
+        ]);
+
+        if (empty($group->leader_id)) {
+            $group->update(['leader_id' => $registration->user_id]);
+        }
+
+        if ($group->origin_guild_id) {
+            $guild = Guild::find($group->origin_guild_id);
+            if ($guild) {
+                $guild->members()->syncWithoutDetaching([
+                    $registration->user_id => [
+                        'id' => (string) Str::uuid(),
+                        'role' => 'member',
+                        'joined_at' => now(),
+                    ]
+                ]);
+                if (empty($guild->leader_id)) {
+                    $guild->update(['leader_id' => $registration->user_id]);
+                }
+            }
+        }
+
+        $registration->update([
+            'hackathon_group_id' => $group->id,
+            'guild_id' => $group->origin_guild_id,
+            'team_id' => $group->origin_guild_id,
+            'participation_type' => 'team',
+            'is_eligible' => true,
+            'notes' => null,
+        ]);
     }
 
     private function authorizeAdmin(Hackathon $hackathon): void

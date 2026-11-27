@@ -236,16 +236,28 @@ class Hackathon extends Model
 
     public function allowsParticipantTeamCreation(): bool
     {
-        return $this->allowsTeamRegistration()
-            && in_array($this->team_formation_mode ?? 'by_participants', ['by_participants', 'both'])
-            && (bool) $this->allow_team_creation;
+        if ($this->team_formation_mode === 'by_organization') {
+            return false;
+        }
+
+        if (isset($this->allow_team_creation) && !$this->allow_team_creation) {
+            return false;
+        }
+
+        return true;
     }
 
     public function allowsOrganizationTeamCreation(): bool
     {
-        return $this->allowsTeamRegistration()
-            && in_array($this->team_formation_mode ?? 'by_participants', ['by_organization', 'both'])
-            && (bool) $this->allow_org_team_management;
+        if ($this->team_formation_mode === 'by_participants') {
+            return false;
+        }
+
+        if (isset($this->allow_org_team_management) && !$this->allow_org_team_management) {
+            return false;
+        }
+
+        return true;
     }
 
     public function requiresTeamLeader(): bool
