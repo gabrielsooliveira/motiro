@@ -152,10 +152,11 @@ const navbarClass = computed(() => {
     <nav :class="navbarClass">
         <div class="container d-flex align-items-center justify-content-between">
             <Link
-                class="navbar-brand fw-bold fs-4 title-page brand-logo text-decoration-none py-0"
+                class="navbar-brand d-inline-flex align-items-center gap-2 fw-bold fs-4 title-page brand-logo text-decoration-none py-0"
                 :href="route('home')"
             >
-                Motirõ
+                <span class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded-2 px-2 py-1 fs-6 font-tech">M</span>
+                <span>Motirõ</span>
             </Link>
 
             <div class="collapse navbar-collapse d-none d-lg-flex align-items-center justify-content-between ms-lg-4">
@@ -261,11 +262,12 @@ const navbarClass = computed(() => {
         <div v-if="isMenuOpen" class="mobile-menu site-mobile-drawer position-fixed top-0 start-0 w-100 h-100 d-flex flex-column p-4 z-3 overflow-y-auto">
             <div class="d-flex justify-content-between align-items-center pb-3 mb-4 border-bottom border-light-subtle">
                 <Link
-                    class="navbar-brand fw-bold fs-4 title-page brand-logo text-decoration-none"
+                    class="navbar-brand d-inline-flex align-items-center gap-2 fw-bold fs-4 title-page brand-logo text-decoration-none"
                     :href="route('home')"
                     @click="handleMobileNavClick"
                 >
-                    Motirõ
+                    <span class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded-2 px-2 py-1 fs-6 font-tech">M</span>
+                    <span>Motirõ</span>
                 </Link>
                 <button
                     class="btn btn-light rounded-circle p-2 d-flex align-items-center justify-content-center text-secondary site-mobile-close-btn"

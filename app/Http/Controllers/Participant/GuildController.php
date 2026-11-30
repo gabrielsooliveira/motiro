@@ -23,14 +23,29 @@ class GuildController extends Controller
     ) {}
 
     /**
-     * List all guilds
+     * List all guilds the user belongs to
      */
     public function index(): Response
     {
-        $guilds = Guild::all();
+        $user = Auth::user();
+
+        $guilds = $user->guilds()
+            ->with(['members', 'leader', 'creator'])
+            ->get();
+
+        $invitations = GuildInvitation::where(function ($query) use ($user) {
+                $query->where('invitee_id', $user->id)
+                    ->orWhere('email', $user->email);
+            })
+            ->where('type', 'invite')
+            ->where('status', 'pending')
+            ->with(['guild', 'team', 'inviter'])
+            ->latest()
+            ->get();
 
         return Inertia::render('Participant/Dashboard/Guild/Index', [
             'guilds' => $guilds,
+            'invitations' => $invitations,
         ]);
     }
 

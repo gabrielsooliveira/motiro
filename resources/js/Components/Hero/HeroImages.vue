@@ -1,91 +1,116 @@
 <script setup>
-import Image1 from '@/assets/images/undraw/undraw_space-exploration_dhu1.svg';
-import Image2 from '@/assets/images/undraw/undraw_to-the-moon_w1wa.svg';
+import { Link } from "@inertiajs/vue3";
 </script>
 
 <template>
-    <div class="row">
-        <div
-            class="col-lg-6 d-none d-lg-flex flex-column justify-content-start align-items-center"
-        >
-            <div class="position-relative">
-                <div class="position-absolute bottom-25 start-0 text-light">
-                    <div
-                        class="bg-thirdary bg-gradient rounded-pill py-2 px-3 shadow mb-2 d-inline-block"
-                    >
-                        <font-awesome-icon icon="fa-solid fa-trophy" />
-                        <span class="fw-semibold ms-2"
-                            >Premiações incriveis
-                        </span>
-                    </div>
+    <div class="hero-ecosystem-matrix">
+        <!-- Malha de Fundo com Conexões em Rede -->
+        <div class="matrix-backdrop-grid" aria-hidden="true"></div>
 
-                    <div
-                        class="bg-thirdary bg-gradient rounded-pill py-2 px-3 shadow mb-2 d-inline-block"
-                    >
-                        <font-awesome-icon icon="fa-solid fa-people-group" />
-                        <span class="fw-semibold ms-2"
-                            >Times colaborativos</span
-                        >
-                    </div>
+        <!-- Nó Flutuante Superior: Guilda Formada -->
+        <div class="matrix-floating-node matrix-floating-node--top-left">
+            <span class="d-inline-flex align-items-center justify-content-center bg-success-subtle text-success rounded-circle p-2">
+                <font-awesome-icon :icon="['fas', 'people-group']" class="small" />
+            </span>
+            <div>
+                <div class="fw-bold fs-8 text-dark mb-0">Equipe Nexus BioTech</div>
+                <div class="text-muted fs-8 font-tech">4/4 Integrantes · Pronta</div>
+            </div>
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill font-tech">
+                100% Match
+            </span>
+        </div>
 
-                    <div
-                        class="bg-thirdary bg-gradient rounded-pill py-2 px-3 shadow d-inline-block"
-                    >
-                        <font-awesome-icon icon="fa-solid fa-diagram-project" />
-                        <span class="fw-semibold ms-2"
-                            >Projetos de impacto</span
-                        >
+        <!-- Card Central de Desafio em Destaque -->
+        <div class="matrix-main-card">
+            <!-- Cabeçalho do Card: Organização & Status -->
+            <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom border-light-subtle">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded-2 px-2 py-1 fs-7 font-tech fw-bold">
+                        HUB
+                    </span>
+                    <div>
+                        <div class="fw-bold fs-8 text-dark lh-sm">Inovação & Cidades do Futuro</div>
+                        <div class="text-muted fs-8">Organizado por EcoTech Alliance</div>
                     </div>
                 </div>
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 fs-8 font-tech">
+                    Inscrições Abertas
+                </span>
+            </div>
 
-                <!-- Left background SVG -->
-                <svg width="270" height="189" viewBox="0 0 145 189">
-                    <path
-                        d="M0 179C0 80 80 0 179 0H189C197 0 204 7 204 15V166C204 178 194 188 181 188H8C3 188 0 184 0 179Z"
-                        fill="#2216CA"
-                    />
-                </svg>
+            <!-- Título do Desafio & Descrição Curta -->
+            <h4 class="h5 fw-bold text-dark mb-2">
+                Inteligência Artificial para Mobilidade Urbana e Sustentabilidade
+            </h4>
+            <p class="text-secondary small mb-3">
+                Desenvolva soluções algorítmicas e plataformas interativas para reduzir emissões de carbono no tráfego metropolitano.
+            </p>
+
+            <!-- Tags de Habilidades Multidisciplinares -->
+            <div class="d-flex flex-wrap gap-1 mb-3">
+                <span class="badge bg-light text-secondary border border-light-subtle rounded-pill font-tech fs-8">
+                    #Python
+                </span>
+                <span class="badge bg-light text-secondary border border-light-subtle rounded-pill font-tech fs-8">
+                    #MachineLearning
+                </span>
+                <span class="badge bg-light text-secondary border border-light-subtle rounded-pill font-tech fs-8">
+                    #UI/UX Design
+                </span>
+                <span class="badge bg-light text-secondary border border-light-subtle rounded-pill font-tech fs-8">
+                    #SmartCities
+                </span>
+            </div>
+
+            <!-- Equipe Multidisciplinar & Prazo -->
+            <div class="bg-light p-3 rounded-3 mb-3 border border-light-subtle">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted fs-8 fw-semibold">Prazo de Submissão</span>
+                    <span class="text-primary font-tech fw-bold fs-8">14 dias restantes</span>
+                </div>
+                <div class="progress hero-progress">
+                    <div class="progress-bar bg-primary hero-progress-bar" role="progressbar" aria-valuenow="65" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            </div>
+
+            <!-- Rodapé do Card: Premiação e Ação -->
+            <div class="d-flex align-items-center justify-content-between pt-1">
+                <div>
+                    <div class="text-muted fs-8 text-uppercase tracking-wider fw-semibold">Premiação Total</div>
+                    <div class="fw-bold text-dark font-tech fs-6">R$ 50.000,00</div>
+                </div>
+
+                <Link
+                    :href="route('hackathon.index')"
+                    class="btn btn-outline-primary btn-sm fw-semibold rounded-pill px-3 py-1 font-tech"
+                >
+                    Ver Detalhes
+                    <font-awesome-icon :icon="['fas', 'arrow-right']" class="ms-1 small" />
+                </Link>
             </div>
         </div>
 
-        <!-- Center main student image -->
-        <div class="col-lg-6 mt-8 mt-lg-0 pt-lg-0 mt-5 pt-5">
-            <div
-                class="d-flex justify-content-center rounded-4 position-relative hero-image-offset"
-            >
-                <img
-                    :src="Image2"
-                    alt=""
-                    loading="lazy"
-                    class="position-absolute bottom-0 img-fluid"
-                />
+        <!-- Nó Flutuante Inferior Direito: Avaliação Imparcial -->
+        <div class="matrix-floating-node matrix-floating-node--bottom-right">
+            <span class="d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary rounded-circle p-2">
+                <font-awesome-icon :icon="['fas', 'gavel']" class="small" />
+            </span>
+            <div>
+                <div class="fw-bold fs-8 text-dark mb-0">Banca Especialista</div>
+                <div class="text-muted fs-8">Critérios Ponderados & Feedback</div>
             </div>
         </div>
 
-        <!-- Right blue image (desktop only) -->
-        <div
-            class="col-lg-6 d-none d-lg-flex flex-column justify-content-end"
-        >
-            <div
-                class="d-flex justify-content-center rounded-4 position-relative mx-5 hero-image-offset"
-            >
-                <img
-                    :src="Image1"
-                    alt=""
-                    loading="lazy"
-                    class="position-absolute bottom-0 img-fluid"
-                />
+        <!-- Nó Flutuante Inferior Esquerdo: Conexões Vivas -->
+        <div class="matrix-floating-node matrix-floating-node--bottom-left">
+            <span class="d-inline-flex align-items-center justify-content-center bg-warning-subtle text-warning-emphasis rounded-circle p-2">
+                <font-awesome-icon :icon="['fas', 'trophy']" class="small" />
+            </span>
+            <div>
+                <div class="fw-bold fs-8 text-dark mb-0">Reconhecimento Oficial</div>
+                <div class="text-muted fs-8 font-tech">Certificados com Hash Auditável</div>
             </div>
-        </div>
-
-        <!-- Right background SVG -->
-        <div class="col-lg-6 d-none d-lg-block mt-5">
-            <svg width="204" height="200" viewBox="0 0 204 177">
-                <path
-                    d="M204 9C204 108 123 188 24 188H15C6 188 0 181 0 173V22C0 10 8 0 20 0H188C197 0 204 7 204 9Z"
-                    fill="#A659F7"
-                />
-            </svg>
         </div>
     </div>
 </template>

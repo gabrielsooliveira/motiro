@@ -165,10 +165,10 @@ const formatDate = (isoString) => {
                     <div class="card-body p-4 p-md-5">
                         <!-- Card da Guild -->
                         <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-4 mb-4 border">
-                            <div v-if="guild?.image_url" class="rounded-3 overflow-hidden border bg-white flex-shrink-0" style="width: 64px; height: 64px;">
+                            <div v-if="guild?.image_url" class="rounded-3 overflow-hidden border bg-white flex-shrink-0 avatar-box-lg">
                                 <img :src="guild.image_url" :alt="guild.name" class="w-100 h-100 object-fit-cover" />
                             </div>
-                            <div v-else class="rounded-3 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0 fw-bold fs-4" style="width: 64px; height: 64px;">
+                            <div v-else class="rounded-3 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0 fw-bold fs-4 avatar-box-lg">
                                 {{ guild?.name?.charAt(0)?.toUpperCase() || 'G' }}
                             </div>
                             <div class="flex-grow-1 overflow-hidden">

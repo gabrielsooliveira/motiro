@@ -1,29 +1,385 @@
-// Page: Landing Page
+// ==========================================================================
+// Page: Landing Page (Motirõ Innovation Platform)
+// Inspired by: Scupp Ventures (Editorial, Structure) & Nexupp (Vibrant Connection)
+// ==========================================================================
+
+// 1. Hero Section
 .landing-hero {
+  position: relative;
   padding-top: 2rem;
-  padding-bottom: 4rem;
+  padding-bottom: 3.5rem;
+  overflow: hidden;
+
+  @media (min-width: 768px) {
+    padding-top: 3rem;
+    padding-bottom: 4.5rem;
+  }
 
   @media (min-width: 992px) {
-    padding-top: 3.5rem;
-    padding-bottom: 5rem;
+    padding-top: 4.5rem;
+    padding-bottom: 6rem;
   }
 }
 
-.hero-image-offset {
-  padding-top: 60px;
-  padding-bottom: 60px;
+// Ancestral Editorial Quote Seal
+.ancestral-seal {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background-color: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius-xl);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  max-width: 100%;
+  transition: border-color var(--transition-fast);
 
-  @media (min-width: 992px) {
-    padding-top: 100px;
-    padding-bottom: 150px;
+  &:hover {
+    border-color: rgba(16, 185, 129, 0.3);
+  }
+
+  @media (min-width: 576px) {
+    padding: 0.75rem 1.25rem;
+  }
+
+  .seal-pulse {
+    width: 8px;
+    height: 8px;
+    min-width: 8px;
+    border-radius: 50%;
+    background-color: var(--color-accent-emerald, #10b981);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    animation: pulseGlow 2.5s infinite;
+    margin-top: 0.4rem;
+  }
+
+  .seal-text {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+
+    @media (min-width: 576px) {
+      font-size: 0.875rem;
+    }
+
+    strong {
+      color: var(--color-text-primary);
+    }
+
+    cite {
+      font-style: normal;
+      color: var(--color-text-muted);
+      font-weight: 600;
+      font-size: 0.775rem;
+
+      @media (min-width: 576px) {
+        font-size: 0.8125rem;
+      }
+    }
   }
 }
 
-.background-img {
-  background-image:
-    linear-gradient(rgba(#060425, 0.75), rgba(#060425, 0.95)),
-    url('@/assets/images/wallpaper/background.jpg');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
+// Hero Typography Scale & Measure
+.hero-title {
+  font-size: clamp(2rem, 4.2vw + 0.5rem, 3.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.hero-description {
+  font-size: clamp(0.95rem, 1.2vw + 0.2rem, 1.125rem);
+  line-height: 1.65;
+  max-width: 560px;
+}
+
+// Hero Action Buttons
+.hero-actions {
+  .hero-btn {
+    font-family: var(--font-family-tech, "Space Grotesk", sans-serif);
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+    padding: 0.875rem 1.65rem;
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+
+    &:hover {
+      transform: translateY(-2px);
+    }
+  }
+}
+
+// Hero Trust Indicators
+.hero-trust {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+
+  @media (min-width: 576px) {
+    font-size: 0.875rem;
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.35);
+  }
+}
+
+// Hero Live Ecosystem Matrix
+.hero-ecosystem-matrix {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 0;
+
+  @media (min-width: 992px) {
+    min-height: 520px;
+    padding: 0;
+  }
+
+  // Background Grid Blueprint
+  .matrix-backdrop-grid {
+    position: absolute;
+    inset: -20px;
+    background-image: 
+      radial-gradient(rgba(79, 70, 229, 0.12) 1px, transparent 1px),
+      radial-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: 0 0, 12px 12px;
+    mask-image: radial-gradient(ellipse at center, black 50%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 50%, transparent 80%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  // Central Hero Challenge Card
+  .matrix-main-card {
+    position: relative;
+    z-index: 2;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: var(--radius-2xl);
+    padding: 1.35rem 1.15rem;
+    box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(79, 70, 229, 0.05);
+    width: 100%;
+    max-width: 440px;
+    transition: transform var(--transition-slow);
+
+    @media (min-width: 576px) {
+      padding: 1.75rem 1.5rem;
+    }
+
+    &:hover {
+      transform: translateY(-4px);
+    }
+
+    .hero-progress {
+      height: 6px;
+    }
+
+    .hero-progress-bar {
+      width: 65%;
+    }
+  }
+
+  // Floating Node Cards
+  .matrix-floating-node {
+    position: absolute;
+    z-index: 3;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    border-radius: var(--radius-xl);
+    padding: 0.75rem 1rem;
+    box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    pointer-events: auto;
+    transition: all var(--transition-normal);
+
+    &:hover {
+      transform: scale(1.03);
+      box-shadow: 0 16px 28px -6px rgba(15, 23, 42, 0.14);
+    }
+
+    &--top-left {
+      top: 0%;
+      left: 0%;
+      transform: translate(-4%, -20%);
+
+      @media (max-width: 991px) {
+        display: none;
+      }
+    }
+
+    &--bottom-right {
+      bottom: 2%;
+      right: 0%;
+      transform: translate(4%, 20%);
+
+      @media (max-width: 991px) {
+        display: none;
+      }
+    }
+
+    &--bottom-left {
+      bottom: -2%;
+      left: 0%;
+      transform: translate(-4%, 10%);
+
+      @media (max-width: 1199px) {
+        display: none;
+      }
+    }
+  }
+}
+
+// 2. Manifesto / Concept Section (Dark Editorial)
+.manifesto-section {
+  position: relative;
+  background-color: var(--color-ink-deep, #070a12);
+  color: var(--color-ink-text, #f1f5f9);
+  padding-top: 5.5rem;
+  padding-bottom: 5.5rem;
+  overflow: hidden;
+
+  // Background radial ambient glows
+  &::before {
+    content: '';
+    position: absolute;
+    top: -20%;
+    right: -10%;
+    width: 500px;
+    height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(79, 70, 229, 0.2) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: -15%;
+    left: -10%;
+    width: 450px;
+    height: 450px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .manifesto-quote {
+    font-size: clamp(1.4rem, 3.2vw, 2.25rem);
+    line-height: 1.35;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: #f8fafc;
+  }
+
+  .manifesto-stat-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-xl);
+    padding: 1.75rem 1.5rem;
+    transition: all var(--transition-normal);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.15);
+      transform: translateY(-3px);
+    }
+
+    .stat-number {
+      font-family: var(--font-family-tech, "Space Grotesk", sans-serif);
+      font-size: 2.25rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      margin-bottom: 0.5rem;
+    }
+  }
+}
+
+// 3. Ecosystem Actors Showcase
+.ecosystem-section {
+  padding-top: 5rem;
+  padding-bottom: 5rem;
+  background-color: var(--color-surface-muted, #f8fafc);
+  border-top: 1px solid var(--color-border, #e2e8f0);
+  border-bottom: 1px solid var(--color-border, #e2e8f0);
+}
+
+// 4. Hackathons & Opportunities Showcase
+.opportunities-section {
+  padding-top: 5rem;
+  padding-bottom: 5rem;
+  background-color: #ffffff;
+}
+
+// 5. How It Works (Roadmap Flow)
+.roadmap-section {
+  padding-top: 5rem;
+  padding-bottom: 5rem;
+  background-color: var(--color-surface-muted, #f8fafc);
+  border-top: 1px solid var(--color-border, #e2e8f0);
+  border-bottom: 1px solid var(--color-border, #e2e8f0);
+}
+
+// 6. Profiles Comparison Section
+.profiles-section {
+  padding-top: 5rem;
+  padding-bottom: 5.5rem;
+  background-color: #ffffff;
+}
+
+// 7. Closing High Impact CTA
+.closing-cta-section {
+  position: relative;
+  background: linear-gradient(145deg, #070a12 0%, #0f172a 100%);
+  color: #ffffff;
+  padding-top: 5.5rem;
+  padding-bottom: 5.5rem;
+  overflow: hidden;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 600px;
+    height: 350px;
+    background: radial-gradient(ellipse, rgba(79, 70, 229, 0.25) 0%, transparent 70%);
+    pointer-events: none;
+  }
+}
+
+// Quick filter pill tags for hackathons
+.category-filter-pill {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.45rem 1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background-color: #ffffff;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition: all var(--transition-fast);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-text-primary);
+    border-color: var(--color-primary);
+    background-color: rgba(79, 70, 229, 0.04);
+  }
+
+  &.active {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+  }
 }

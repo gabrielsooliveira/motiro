@@ -558,15 +558,7 @@ const isRecruiting = computed(() => {
                                 <p class="text-muted small mb-0">Solicite entrada em uma equipe inscrita neste hackathon</p>
                             </div>
 
-                            <button
-                                v-if="canCreateTeam"
-                                type="button"
-                                class="btn btn-outline-primary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                                @click="showCreateTeamModal = true"
-                            >
-                                <font-awesome-icon :icon="['fas', 'plus']" />
-                                <span>Criar Grupo</span>
-                            </button>
+                            
                         </div>
 
                         <!-- Grid de Equipes Disponíveis -->

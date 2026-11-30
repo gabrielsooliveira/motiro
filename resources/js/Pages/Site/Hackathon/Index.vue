@@ -34,24 +34,31 @@ const onRegister = (hackathon) => {
         <title>Explorar Hackathons</title>
     </Head>
 
-    <div class="container py-4">
-        <div class="row align-items-center gy-3 mb-4">
-            <div class="col-12 col-md-6 col-lg-5">
-                <h1 class="fw-bold mb-1 h2">Explorar Hackathons</h1>
-                <p class="text-muted mb-0 small">Participe de desafios, colabore em equipe e crie projetos de impacto.</p>
+    <div class="container py-4 py-lg-5">
+        <div class="row align-items-center gy-4 mb-5 pb-3 border-bottom border-light-subtle">
+            <div class="col-12 col-md-6 col-lg-6">
+                <div class="eyebrow-tag mb-2">
+                    <span class="eyebrow-dot"></span>
+                    <span>Desafios Abertos</span>
+                </div>
+                <h1 class="fw-bold mb-2 h2 text-dark">Explorar Hackathons</h1>
+                <p class="text-secondary mb-0 fs-6">Descubra desafios de inovação aberta, monte sua equipe e desenvolva soluções com impacto real.</p>
             </div>
-            <div class="col-12 col-md-6 col-lg-7">
-                <form @submit.prevent="handleSearch" class="px-md-3">
-                    <div class="input-group">
+            <div class="col-12 col-md-6 col-lg-6">
+                <form @submit.prevent="handleSearch" class="ps-lg-3">
+                    <div class="input-group shadow-sm rounded-pill overflow-hidden border border-light-subtle bg-white">
+                        <span class="input-group-text bg-white border-0 ps-3 text-muted">
+                            <font-awesome-icon :icon="['fas', 'magnifying-glass']" />
+                        </span>
                         <input 
                             v-model="searchQuery"
-                            class="form-control py-2 px-3 fs-7 border-end-0 rounded-start-pill shadow-none" 
+                            class="form-control py-2 px-2 fs-7 border-0 shadow-none" 
                             type="search" 
-                            placeholder="Pesquisar Hackathons..." 
+                            placeholder="Buscar por tema, tecnologia ou organização..." 
                             aria-label="Pesquisar Hackathons"
                         >
-                        <button class="btn btn-primary px-4 rounded-end-pill" type="submit" aria-label="Pesquisar Hackathons">
-                            <font-awesome-icon :icon="['fas', 'magnifying-glass']" />
+                        <button class="btn btn-primary px-4 font-tech fw-semibold" type="submit" aria-label="Pesquisar">
+                            Buscar
                         </button>
                     </div>
                 </form>

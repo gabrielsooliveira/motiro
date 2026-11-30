@@ -1,22 +1,33 @@
 // Google Fonts
 @import url('https://fonts.googleapis.com/css2?family=Science+Gothic:wght@100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Space+Grotesk:wght@400..700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
 
-// Sass Color Palette (Motirõ Brand)
+// Sass Color Palette (Motirõ Brand & Innovation Ecosystem)
 $primary: #4f46e5;
-$thirdary: #A659F7;
-$secondary: #1e293b;
+$thirdary: #8b5cf6;
+$secondary: #0f172a;
 
-$success: #34d399;
-$info: #3b82f6;
-$warning: #fbbf24;
+$success: #10b981;
+$info: #0284c7;
+$warning: #f59e0b;
 $danger: #ef4444;
 $light: #ffffff;
-$dark: #060425;
+$dark: #080c16;
 
 $body-bg: #f8fafc;
-$body-color: #020617;
+$body-color: #0f172a;
+
+// Extended Innovation Brand Colors
+$ink-deep: #070a12;
+$ink-card: #0d1322;
+$accent-emerald: #10b981;
+$accent-amber: #f59e0b;
+$accent-coral: #f97316;
+$accent-cyan: #06b6d4;
+$accent-purple: #8b5cf6;
+$accent-indigo: #4f46e5;
 
 // Bootstrap Theme Colors Override Map
 $theme-colors: (
@@ -36,7 +47,8 @@ $theme-colors: (
 :root {
   --color-primary: #{$primary};
   --color-primary-hover: #4338ca;
-  --color-primary-subtle: rgba(79, 70, 229, 0.1);
+  --color-primary-subtle: rgba(79, 70, 229, 0.08);
+  --color-primary-glow: rgba(79, 70, 229, 0.25);
   --color-secondary: #{$secondary};
   --color-thirdary: #{$thirdary};
   --color-success: #{$success};
@@ -46,12 +58,24 @@ $theme-colors: (
   --color-light: #{$light};
   --color-dark: #{$dark};
 
+  --color-ink-deep: #{$ink-deep};
+  --color-ink-card: #{$ink-card};
+  --color-ink-border: rgba(255, 255, 255, 0.09);
+  --color-ink-text: #f1f5f9;
+  --color-ink-muted: #94a3b8;
+
+  --color-accent-emerald: #{$accent-emerald};
+  --color-accent-amber: #{$accent-amber};
+  --color-accent-coral: #{$accent-coral};
+  --color-accent-cyan: #{$accent-cyan};
+  --color-accent-purple: #{$accent-purple};
+
   --color-surface: #ffffff;
   --color-surface-muted: #f8fafc;
   --color-surface-subtle: #f1f5f9;
-  --color-text-primary: #020617;
-  --color-text-secondary: #64748b;
-  --color-text-muted: #94a3b8;
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
   --color-border: #e2e8f0;
   --color-border-subtle: #f1f5f9;
 
@@ -62,6 +86,8 @@ $theme-colors: (
   --spacing-5: 1.5rem;
   --spacing-6: 2rem;
   --spacing-8: 3rem;
+  --spacing-10: 4rem;
+  --spacing-12: 5rem;
 
   --radius-xs: 0.25rem;
   --radius-sm: 0.375rem;
@@ -69,21 +95,24 @@ $theme-colors: (
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
   --radius-pill: 50rem;
   --radius-full: 9999px;
 
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
-  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.07), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
+  --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.03);
+  --shadow-glow: 0 0 30px rgba(79, 70, 229, 0.15);
 
-  --font-family-base: "Inter", sans-serif;
-  --font-family-heading: "Lato", sans-serif;
-  --font-family-display: "Science Gothic", sans-serif;
+  --font-family-base: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-family-heading: "Plus Jakarta Sans", "Lato", sans-serif;
+  --font-family-display: "Science Gothic", "Plus Jakarta Sans", sans-serif;
+  --font-family-tech: "Space Grotesk", monospace, sans-serif;
 
   --transition-fast: 0.15s ease;
   --transition-normal: 0.25s ease;
-  --transition-slow: 0.4s ease;
+  --transition-slow: 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 
-  --site-navbar-height: 68px;
+  --site-navbar-height: 72px;
 }
