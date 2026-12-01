@@ -162,11 +162,28 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    public function squads()
+    {
+        return $this->belongsToMany(Squad::class, 'squad_members', 'user_id', 'squad_id')
+            ->withPivot('id', 'role', 'joined_at')
+            ->withTimestamps();
+    }
+
     public function guilds()
     {
         return $this->belongsToMany(Guild::class, 'guild_members', 'user_id', 'guild_id')
             ->withPivot('id', 'role', 'joined_at')
             ->withTimestamps();
+    }
+
+    public function guildPosts()
+    {
+        return $this->hasMany(GuildPost::class, 'author_id');
+    }
+
+    public function hackathonResults()
+    {
+        return $this->hasMany(HackathonResult::class, 'user_id');
     }
 
     public function teams()

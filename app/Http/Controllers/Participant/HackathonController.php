@@ -8,6 +8,7 @@ use App\Models\GuildInvitation;
 use App\Models\Hackathon;
 use App\Models\HackathonGroup;
 use App\Models\HackathonRegistration;
+use App\Models\Squad;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Services\NotificationService;
@@ -140,10 +141,10 @@ class HackathonController extends Controller
             return $h;
         });
 
-        // Carrega equipes/guilds do usuário para o modal de inscrição
+        // Carrega squads do usuário para o modal de inscrição
         $userTeams = [];
         if ($user) {
-            $userTeams = $user->guilds()->with('members')->get();
+            $userTeams = $user->squads()->with('members')->get();
         }
 
         return Inertia::render('Participant/Dashboard/Hackathons', [
@@ -478,21 +479,20 @@ class HackathonController extends Controller
         ]);
 
         DB::transaction(function () use ($hackathon, $user, $registration, $validated) {
-            $guild = Guild::create([
+            $squad = Squad::create([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']) . '-' . Str::random(6),
                 'description' => $validated['description'] ?? null,
                 'technologies' => $validated['technologies'] ?? [],
                 'creator_id' => $user->id,
                 'leader_id' => $user->id,
-                'status' => 'active',
-                'is_looking_for_members' => true,
+                'created_by_organization' => false,
             ]);
 
             $group = HackathonGroup::create([
                 'hackathon_id' => $hackathon->id,
-                'origin_guild_id' => $guild->id,
-                'origin_team_id' => $guild->id,
+                'origin_squad_id' => $squad->id,
+                'origin_team_id' => $squad->id,
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']) . '-' . substr($hackathon->id, 0, 8) . '-' . Str::random(4),
                 'description' => $validated['description'] ?? null,
@@ -506,27 +506,27 @@ class HackathonController extends Controller
                     'id' => (string) Str::uuid(),
                     'role' => 'leader',
                     'joined_at' => now(),
-                ]
+                ],
             ]);
 
-            $guild->members()->syncWithoutDetaching([
+            $squad->members()->syncWithoutDetaching([
                 $user->id => [
                     'id' => (string) Str::uuid(),
                     'role' => 'leader',
                     'joined_at' => now(),
-                ]
+                ],
             ]);
 
             $minReq = $hackathon->min_team_members ?: 1;
             $isEligible = ($minReq <= 1);
             $notes = !$isEligible
-                ? "Equipe criada. Convide pelo menos {$minReq} membros para validar sua equipe."
+                ? "Squad criado. Convide pelo menos {$minReq} membros para validar sua equipe."
                 : null;
 
             $registration->update([
                 'hackathon_group_id' => $group->id,
-                'guild_id' => $guild->id,
-                'team_id' => $guild->id,
+                'squad_id' => $squad->id,
+                'team_id' => $squad->id,
                 'participation_type' => 'team',
                 'is_eligible' => $isEligible,
                 'notes' => $notes,
@@ -539,6 +539,7 @@ class HackathonController extends Controller
 
             AuditService::log('hackathon.participant_team_created', $hackathon, null, [
                 'group_id' => $group->id,
+                'squad_id' => $squad->id,
                 'user_id' => $user->id,
                 'name' => $group->name,
             ], $hackathon->organization_id, $hackathon->id);

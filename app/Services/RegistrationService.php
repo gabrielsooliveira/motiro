@@ -6,6 +6,7 @@ use App\Models\Guild;
 use App\Models\Hackathon;
 use App\Models\HackathonGroup;
 use App\Models\HackathonRegistration;
+use App\Models\Squad;
 use App\Models\User;
 use Carbon\Carbon;
 use Exception;
@@ -132,7 +133,18 @@ class RegistrationService
     /**
      * Inscrição de equipe (Guild) no Hackathon
      */
-    public function registerTeam(Hackathon $hackathon, Guild $guild, User $user, array $answers = [], array $documents = []): HackathonRegistration
+    /**
+     * Inscrição coletiva de um Squad em um Hackathon
+     */
+    public function registerSquad(Hackathon $hackathon, Squad $squad, User $user, array $answers = [], array $documents = []): HackathonRegistration
+    {
+        return $this->registerTeam($hackathon, $squad, $user, $answers, $documents);
+    }
+
+    /**
+     * Inscrição de equipe (Squad ou compatibilidade legada Guild) em um Hackathon
+     */
+    public function registerTeam(Hackathon $hackathon, Squad|Guild $team, User $user, array $answers = [], array $documents = []): HackathonRegistration
     {
         // 1. Validação de período
         $this->validateRegistrationWindow($hackathon);
@@ -147,126 +159,136 @@ class RegistrationService
             throw new Exception('A formação e inscrição de equipes neste Hackathon é organizada exclusivamente pela instituição organizadora.');
         }
 
-        // 4. Validação de permissão do usuário sobre a equipe
-        $isLeader = ($guild->leader_id === $user->id);
-        $isMember = $guild->members()->where('users.id', $user->id)->exists();
+        // 4. Validação de permissão do usuário sobre o squad/equipe
+        $isLeader = ($team->leader_id === $user->id);
+        $isMember = $team->members()->where('users.id', $user->id)->exists();
 
         if (!$isLeader && !$isMember) {
-            throw new Exception('Apenas o líder ou integrantes da equipe podem inscrevê-la no Hackathon.');
+            throw new Exception('Apenas o líder ou integrantes do squad podem inscrevê-lo no Hackathon.');
         }
 
-        // 5. Validação da quantidade de integrantes da equipe
-        $memberCount = $guild->members()->count();
+        // 5. Validação da quantidade de integrantes exigida pelo hackathon
+        $memberCount = $team->members()->count();
         if ($hackathon->min_team_members && $memberCount < $hackathon->min_team_members) {
-            throw new Exception("A equipe possui {$memberCount} integrante(s), mas o mínimo exigido pelo hackathon é de {$hackathon->min_team_members} integrante(s). Convide mais integrantes para a equipe antes de inscrevê-la.");
+            throw new Exception("O squad possui {$memberCount} integrante(s), mas o mínimo exigido pelo hackathon é de {$hackathon->min_team_members} integrante(s). Convide mais integrantes antes de inscrevê-lo.");
         }
 
         if ($hackathon->max_team_members && $memberCount > $hackathon->max_team_members) {
-            throw new Exception("A equipe possui {$memberCount} integrantes, excedendo o limite máximo permitido de {$hackathon->max_team_members} integrantes.");
+            throw new Exception("O squad possui {$memberCount} integrantes, excedendo o limite máximo permitido de {$hackathon->max_team_members} integrantes.");
         }
 
-        // 6. Validação de liderança formal
+        // 6. Validação de liderança formal obrigatória
         if ($hackathon->requiresTeamLeader()) {
-            if (empty($guild->leader_id)) {
-                throw new Exception('Este Hackathon exige a definição de um líder formal para concluir a inscrição da equipe.');
+            if (empty($team->leader_id)) {
+                throw new Exception('Este Hackathon exige a definição de um líder formal para concluir a inscrição do squad.');
             }
-            if (!$guild->members()->where('users.id', $guild->leader_id)->exists()) {
-                throw new Exception('O líder designado deve ser um integrante confirmado da equipe.');
+            if (!$team->members()->where('users.id', $team->leader_id)->exists()) {
+                throw new Exception('O líder designado deve ser um integrante confirmado do squad.');
             }
         }
 
-        // 7. Verifica se a equipe já realizou inscrição neste hackathon
+        $isSquad = $team instanceof Squad;
+        $teamColumn = $isSquad ? 'squad_id' : 'guild_id';
+
+        // 7. Verifica se o squad já realizou inscrição neste hackathon
         $existingTeamReg = HackathonRegistration::where('hackathon_id', $hackathon->id)
-            ->where('guild_id', $guild->id)
+            ->where($teamColumn, $team->id)
             ->where('status', '!=', 'cancelled')
             ->first();
 
         if ($existingTeamReg) {
-            throw new Exception('Esta equipe já realizou inscrição neste Hackathon.');
+            throw new Exception('Este squad já realizou inscrição neste Hackathon.');
         }
 
-        // 8. Verifica exclusividade dos integrantes (nenhum pode estar em outra equipe neste hackathon)
-        $members = $guild->members()->get();
+        // 8. Verifica exclusividade dos integrantes
+        $members = $team->members()->get();
         foreach ($members as $member) {
             $inAnotherTeam = HackathonRegistration::where('hackathon_id', $hackathon->id)
                 ->where('user_id', $member->id)
-                ->whereNotNull('guild_id')
-                ->where('guild_id', '!=', $guild->id)
+                ->where(function ($q) use ($teamColumn, $team) {
+                    $q->whereNotNull('hackathon_group_id')
+                        ->orWhere(function ($sub) use ($teamColumn, $team) {
+                            $sub->whereNotNull($teamColumn)->where($teamColumn, '!=', $team->id);
+                        });
+                })
                 ->where('status', '!=', 'cancelled')
                 ->exists();
 
             if ($inAnotherTeam) {
-                throw new Exception("O integrante '{$member->name}' já está inscrito em outra equipe neste Hackathon.");
+                throw new Exception("O integrante '{$member->name}' já está inscrito em outro squad neste Hackathon.");
             }
         }
 
         // 9. Limite máximo de equipes
         if ($hackathon->max_teams) {
             $approvedOrPending = HackathonRegistration::where('hackathon_id', $hackathon->id)
-                ->whereNotNull('guild_id')
+                ->whereNotNull('hackathon_group_id')
                 ->whereIn('status', ['approved', 'pending'])
-                ->distinct('guild_id')
-                ->count('guild_id');
+                ->distinct('hackathon_group_id')
+                ->count('hackathon_group_id');
 
             if ($approvedOrPending >= $hackathon->max_teams) {
-                throw new Exception('O limite máximo de equipes para este Hackathon foi atingido.');
+                throw new Exception('O limite máximo de squads para este Hackathon foi atingido.');
             }
         }
 
         $initialStatus = $hackathon->auto_approve_registrations ? 'approved' : 'pending';
 
-        return DB::transaction(function () use ($hackathon, $guild, $user, $members, $initialStatus, $answers, $documents) {
-            // Cria ou atualiza o HackathonGroup do evento
-            $group = HackathonGroup::updateOrCreate(
-                [
-                    'hackathon_id' => $hackathon->id,
-                    'origin_guild_id' => $guild->id,
-                ],
-                [
-                    'origin_team_id' => $guild->id,
-                    'name' => $guild->name,
-                    'slug' => Str::slug($guild->name) . '-' . substr($hackathon->id, 0, 8),
-                    'description' => $guild->description,
-                    'technologies' => $guild->technologies,
-                    'leader_id' => $guild->leader_id ?: $user->id,
-                    'status' => 'active',
-                ]
-            );
+        return DB::transaction(function () use ($hackathon, $team, $isSquad, $user, $members, $initialStatus, $answers, $documents) {
+            $groupCriteria = [
+                'hackathon_id' => $hackathon->id,
+                $isSquad ? 'origin_squad_id' : 'origin_guild_id' => $team->id,
+            ];
 
-            // Sincroniza integrantes no grupo de participação
+            $groupValues = [
+                'origin_squad_id' => $isSquad ? $team->id : null,
+                'origin_guild_id' => $isSquad ? null : $team->id,
+                'origin_team_id' => $team->id,
+                'name' => $team->name,
+                'slug' => Str::slug($team->name) . '-' . substr($hackathon->id, 0, 8),
+                'description' => $team->description,
+                'technologies' => $team->technologies,
+                'leader_id' => $team->leader_id ?: $user->id,
+                'status' => 'active',
+            ];
+
+            $group = HackathonGroup::updateOrCreate($groupCriteria, $groupValues);
+
             foreach ($members as $member) {
-                $role = ($guild->leader_id === $member->id) ? 'leader' : 'member';
+                $role = ($team->leader_id === $member->id) ? 'leader' : 'member';
                 $group->members()->syncWithoutDetaching([
                     $member->id => [
                         'id' => (string) Str::uuid(),
                         'role' => $role,
                         'joined_at' => now(),
-                    ]
+                    ],
                 ]);
             }
 
-            // Inscrição para quem submeteu
+            $baseRegData = [
+                'squad_id' => $isSquad ? $team->id : null,
+                'guild_id' => $isSquad ? null : $team->id,
+                'team_id' => $team->id,
+                'hackathon_group_id' => $group->id,
+                'participation_type' => 'team',
+                'status' => $initialStatus,
+                'is_eligible' => true,
+                'notes' => null,
+                'approved_at' => $initialStatus === 'approved' ? Carbon::now() : null,
+                'approved_by' => $initialStatus === 'approved' ? $user->id : null,
+            ];
+
             $initiatorRegistration = HackathonRegistration::updateOrCreate(
                 [
                     'hackathon_id' => $hackathon->id,
                     'user_id' => $user->id,
                 ],
-                [
-                    'guild_id' => $guild->id,
-                    'team_id' => $guild->id,
-                    'hackathon_group_id' => $group->id,
-                    'participation_type' => 'team',
-                    'status' => $initialStatus,
-                    'is_eligible' => true,
-                    'notes' => null,
+                array_merge($baseRegData, [
                     'custom_answers' => $answers,
                     'submitted_documents' => $documents,
-                    'approved_at' => $initialStatus === 'approved' ? Carbon::now() : null,
-                    'approved_by' => $initialStatus === 'approved' ? $user->id : null,
-                ]
+                ])
             );
 
-            // Inscrição correspondente para todos os demais membros da equipe
             foreach ($members as $member) {
                 if ($member->id !== $user->id) {
                     HackathonRegistration::updateOrCreate(
@@ -274,17 +296,7 @@ class RegistrationService
                             'hackathon_id' => $hackathon->id,
                             'user_id' => $member->id,
                         ],
-                        [
-                            'guild_id' => $guild->id,
-                            'team_id' => $guild->id,
-                            'hackathon_group_id' => $group->id,
-                            'participation_type' => 'team',
-                            'status' => $initialStatus,
-                            'is_eligible' => true,
-                            'notes' => null,
-                            'approved_at' => $initialStatus === 'approved' ? Carbon::now() : null,
-                            'approved_by' => $initialStatus === 'approved' ? $user->id : null,
-                        ]
+                        $baseRegData
                     );
                 }
             }
@@ -298,12 +310,21 @@ class RegistrationService
                 $hackathon->id
             );
 
-            NotificationService::notifyGuild(
-                $guild,
-                'registration_team_created',
-                'Inscrição da Equipe Confirmada',
-                "Sua equipe '{$guild->name}' foi inscrita no Hackathon '{$hackathon->title}'. Status: {$initialStatus}."
-            );
+            if ($isSquad) {
+                NotificationService::notifySquad(
+                    $team,
+                    'registration_team_created',
+                    'Inscrição do Squad Confirmada',
+                    "Seu squad '{$team->name}' foi inscrito no Hackathon '{$hackathon->title}'. Status: {$initialStatus}."
+                );
+            } else {
+                NotificationService::notifyGuild(
+                    $team,
+                    'registration_team_created',
+                    'Inscrição da Equipe Confirmada',
+                    "Sua equipe '{$team->name}' foi inscrita no Hackathon '{$hackathon->title}'. Status: {$initialStatus}."
+                );
+            }
 
             return $initiatorRegistration;
         });
@@ -317,23 +338,28 @@ class RegistrationService
         $hackathon = $registration->hackathon;
 
         DB::transaction(function () use ($registration, $user, $hackathon) {
-            // Se for inscrição em equipe e o usuário for o líder, cancela a inscrição da equipe inteira
-            if ($registration->guild_id) {
-                $guild = $registration->guild;
-                $isLeader = ($guild && $guild->leader_id === $user->id);
+            // Se for inscrição em equipe (Squad ou Guild legada) e o usuário for o líder, cancela a inscrição da equipe inteira
+            if ($registration->squad_id || $registration->guild_id) {
+                $team = $registration->squad_id ? $registration->squad : $registration->guild;
+                $isLeader = ($team && $team->leader_id === $user->id);
 
                 if ($isLeader) {
-                    // Cancela inscrições de todos os membros desta equipe neste hackathon
-                    HackathonRegistration::where('hackathon_id', $registration->hackathon_id)
-                        ->where('guild_id', $registration->guild_id)
-                        ->update(['status' => 'cancelled']);
+                    $query = HackathonRegistration::where('hackathon_id', $registration->hackathon_id);
+                    if ($registration->squad_id) {
+                        $query->where('squad_id', $registration->squad_id);
+                    } else {
+                        $query->where('guild_id', $registration->guild_id);
+                    }
+                    $query->update(['status' => 'cancelled']);
 
-                    // Desativa o grupo
                     if ($registration->hackathon_group_id) {
                         HackathonGroup::where('id', $registration->hackathon_group_id)->update(['status' => 'inactive']);
                     }
 
-                    AuditService::log('registration.team_cancelled', $registration, null, ['guild_id' => $registration->guild_id], $hackathon?->organization_id, $hackathon?->id);
+                    AuditService::log('registration.team_cancelled', $registration, null, [
+                        'squad_id' => $registration->squad_id,
+                        'guild_id' => $registration->guild_id,
+                    ], $hackathon?->organization_id, $hackathon?->id);
                     return;
                 }
             }

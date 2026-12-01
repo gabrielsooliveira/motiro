@@ -22,7 +22,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->loadMigrationsFrom(database_path('migrations/1.0.0'));
+        $migrationDirs = glob(database_path('migrations/*'), GLOB_ONLYDIR) ?: [];
+        usort($migrationDirs, fn (string $a, string $b) => version_compare(basename($a), basename($b)));
+
+        if (!empty($migrationDirs)) {
+            $this->loadMigrationsFrom($migrationDirs);
+        }
 
         Gate::policy(HackathonRegistration::class, HackathonRegistrationPolicy::class);
     }

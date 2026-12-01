@@ -1,13 +1,11 @@
 <script setup>
 import { Head, Link, useForm, router } from "@inertiajs/vue3";
-import { ref } from "vue";
-import ModalDialog from "@/js/Components/Modals/ModalDialog.vue";
-import ModalConfirmation from "@/js/Components/Modals/ModalConfirmation.vue";
+import { ref, computed } from "vue";
 
 const props = defineProps({
     team: {
         type: Object,
-        required: true,
+        default: () => ({}),
     },
     guild: {
         type: Object,
@@ -21,15 +19,19 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    isModerator: {
+        type: Boolean,
+        default: false,
+    },
     canManage: {
         type: Boolean,
         default: false,
     },
-    hasLeader: {
+    canManageMembers: {
         type: Boolean,
         default: false,
     },
-    canElectLeader: {
+    canPublishPosts: {
         type: Boolean,
         default: false,
     },
@@ -37,729 +39,917 @@ const props = defineProps({
         type: String,
         default: "",
     },
+    championsShowcase: {
+        type: Object,
+        default: () => ({ stats: {}, achievements: [] }),
+    },
+    posts: {
+        type: Array,
+        default: () => [],
+    },
 });
 
-const currentGuild = props.guild && Object.keys(props.guild).length > 0 ? props.guild : props.team;
+const currentGuild = computed(() =>
+    props.guild && Object.keys(props.guild).length > 0 ? props.guild : props.team
+);
 
 const activeTab = ref("members");
-const showEditModal = ref(false);
-const showElectLeaderModal = ref(false);
-const imagePreview = ref(null);
+const memberSearch = ref("");
+const roleFilter = ref("all");
+const showPostModal = ref(false);
+const editingPostId = ref(null);
+const showTransferModal = ref(false);
+const selectedLeaderId = ref("");
 
-const guildRoute = (action, param = null) => {
-    const guildAction = `participant.guilds.${action}`;
-    const teamAction = `participant.teams.${action}`;
-    const name = route().has(guildAction) ? guildAction : teamAction;
-    return param !== null ? route(name, param) : route(name);
-};
+const addMemberForm = useForm({
+    email_or_username: "",
+    role: "member",
+});
 
-// Formulário de Convite por E-mail
 const inviteForm = useForm({
     email_or_username: "",
 });
 
+const postForm = useForm({
+    title: "",
+    category: "news",
+    excerpt: "",
+    content: "",
+    event_date: "",
+    event_location: "",
+    event_url: "",
+    status: "published",
+});
+
+const editForm = useForm({
+    name: currentGuild.value.name || "",
+    tagline: currentGuild.value.tagline || "",
+    description: currentGuild.value.description || "",
+    institution: currentGuild.value.institution || "",
+    location: currentGuild.value.location || "",
+    area_of_focus: currentGuild.value.area_of_focus || "",
+    is_public: currentGuild.value.is_public ?? true,
+    is_looking_for_members: currentGuild.value.is_looking_for_members ?? true,
+    social_links: {
+        website: currentGuild.value.social_links?.website || "",
+        instagram: currentGuild.value.social_links?.instagram || "",
+        linkedin: currentGuild.value.social_links?.linkedin || "",
+        github: currentGuild.value.social_links?.github || "",
+        discord: currentGuild.value.social_links?.discord || "",
+        youtube: currentGuild.value.social_links?.youtube || "",
+        x: currentGuild.value.social_links?.x || "",
+    },
+});
+
+const moderatorsCount = computed(() =>
+    (currentGuild.value.members || []).filter((m) => m.pivot?.role === "moderator").length
+);
+
+const filteredMembers = computed(() => {
+    let list = [...(currentGuild.value.members || [])];
+
+    if (roleFilter.value === "leader") {
+        list = list.filter((m) => m.id === currentGuild.value.leader_id);
+    } else if (roleFilter.value === "moderator") {
+        list = list.filter((m) => m.pivot?.role === "moderator");
+    } else if (roleFilter.value === "member") {
+        list = list.filter((m) => m.id !== currentGuild.value.leader_id && m.pivot?.role !== "moderator");
+    }
+
+    const q = memberSearch.value.toLowerCase().trim();
+    if (q) {
+        list = list.filter(
+            (m) =>
+                m.name?.toLowerCase().includes(q) ||
+                m.email?.toLowerCase().includes(q) ||
+                m.username?.toLowerCase().includes(q)
+        );
+    }
+    return list;
+});
+
+const socialEntries = computed(() => {
+    const links = currentGuild.value.social_links || {};
+    const labels = {
+        website: { label: "Site", icon: ["fas", "globe"] },
+        instagram: { label: "Instagram", icon: ["fab", "instagram"] },
+        linkedin: { label: "LinkedIn", icon: ["fab", "linkedin"] },
+        github: { label: "GitHub", icon: ["fab", "github"] },
+        discord: { label: "Discord", icon: ["fab", "discord"] },
+        youtube: { label: "YouTube", icon: ["fab", "youtube"] },
+        x: { label: "X", icon: ["fab", "x-twitter"] },
+    };
+    return Object.entries(links)
+        .filter(([, url]) => Boolean(url && String(url).trim()))
+        .map(([key, url]) => ({
+            key,
+            url,
+            ...(labels[key] || { label: key, icon: ["fas", "link"] }),
+        }));
+});
+
+const getInitials = (name) => {
+    if (!name) return "G";
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+};
+
+const submitAddMember = () => {
+    addMemberForm.post(route("participant.guilds.members.add", currentGuild.value.id), {
+        preserveScroll: true,
+        onSuccess: () => addMemberForm.reset(),
+    });
+};
+
 const submitInvite = () => {
-    inviteForm.post(guildRoute("invite", currentGuild.id), {
+    inviteForm.post(route("participant.guilds.invite", currentGuild.value.id), {
+        preserveScroll: true,
         onSuccess: () => inviteForm.reset(),
     });
 };
 
-// Formulário de Edição da Guild
-const editForm = useForm({
-    name: currentGuild.name,
-    description: currentGuild.description || "",
-    image: null,
-    remove_image: false,
-});
+const toggleModerator = (member) => {
+    const newRole = member.pivot?.role === "moderator" ? "member" : "moderator";
+    router.patch(
+        route("participant.guilds.members.role", [currentGuild.value.id, member.id]),
+        { role: newRole },
+        { preserveScroll: true }
+    );
+};
 
-const handleImageUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-        editForm.image = file;
-        editForm.remove_image = false;
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            imagePreview.value = event.target.result;
-        };
-        reader.readAsDataURL(file);
+const removeMember = (member) => {
+    if (!confirm(`Remover ${member.name} da guilda?`)) return;
+    router.delete(route("participant.guilds.members.remove", [currentGuild.value.id, member.id]), {
+        preserveScroll: true,
+    });
+};
+
+const transferLeadership = () => {
+    if (!selectedLeaderId.value) return;
+    router.post(
+        route("participant.guilds.electLeader", currentGuild.value.id),
+        { leader_id: selectedLeaderId.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showTransferModal.value = false;
+                selectedLeaderId.value = "";
+            },
+        }
+    );
+};
+
+const leaveGuild = () => {
+    if (!confirm("Deseja sair desta guilda?")) return;
+    router.delete(route("participant.guilds.leave", currentGuild.value.id));
+};
+
+const openNewPostModal = () => {
+    editingPostId.value = null;
+    postForm.reset();
+    postForm.category = "news";
+    postForm.status = "published";
+    showPostModal.value = true;
+};
+
+const openEditPostModal = (post) => {
+    editingPostId.value = post.id;
+    postForm.title = post.title || "";
+    postForm.category = post.category || "news";
+    postForm.excerpt = post.excerpt || "";
+    postForm.content = post.content || "";
+    postForm.event_date = post.event_date ? String(post.event_date).slice(0, 16) : "";
+    postForm.event_location = post.event_location || "";
+    postForm.event_url = post.event_url || "";
+    postForm.status = post.status || "published";
+    showPostModal.value = true;
+};
+
+const submitPost = () => {
+    if (editingPostId.value) {
+        postForm.put(route("participant.guilds.posts.update", [currentGuild.value.id, editingPostId.value]), {
+            preserveScroll: true,
+            onSuccess: () => {
+                showPostModal.value = false;
+                editingPostId.value = null;
+                postForm.reset();
+            },
+        });
+    } else {
+        postForm.post(route("participant.guilds.posts.store", currentGuild.value.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                showPostModal.value = false;
+                postForm.reset();
+            },
+        });
     }
 };
 
-const markRemoveImage = () => {
-    editForm.image = null;
-    editForm.remove_image = true;
-    imagePreview.value = null;
-};
-
-const submitEdit = () => {
-    editForm.post(guildRoute("update", currentGuild.id), {
-        forceFormData: true,
-        onSuccess: () => {
-            showEditModal.value = false;
-        },
-    });
-};
-
-// Formulário de Liderança
-const leaderForm = useForm({
-    leader_id: currentGuild.leader_id || "",
-});
-
-const submitElectLeader = () => {
-    leaderForm.post(guildRoute("leader", currentGuild.id), {
+const deletePost = (post) => {
+    if (!confirm(`Excluir a publicação "${post.title}"?`)) return;
+    router.delete(route("participant.guilds.posts.destroy", [currentGuild.value.id, post.id]), {
         preserveScroll: true,
-        onSuccess: () => {
-            showElectLeaderModal.value = false;
-        },
     });
 };
 
-const confirmationState = ref({
-    isVisible: false,
-    message: "",
-    subMessage: "",
-    confirmText: "Confirmar",
-    cancelText: "Cancelar",
-    onConfirm: () => {},
-});
+const saveSettings = () => {
+    editForm.put(route("participant.guilds.update", currentGuild.value.id), {
+        preserveScroll: true,
+    });
+};
 
-const openConfirmation = ({ message, subMessage = "", confirmText = "Confirmar", cancelText = "Cancelar", onConfirm }) => {
-    confirmationState.value = {
-        isVisible: true,
-        message,
-        subMessage,
-        confirmText,
-        cancelText,
-        onConfirm,
+const deleteGuild = () => {
+    if (!confirm("Tem certeza que deseja excluir esta guilda permanentemente?")) return;
+    router.delete(route("participant.guilds.destroy", currentGuild.value.id));
+};
+
+const categoryMeta = (cat) => {
+    const map = {
+        news: { label: "Divulgação", cls: "bg-primary-subtle text-primary" },
+        event: { label: "Evento", cls: "bg-info-subtle text-info-emphasis" },
+        achievement: { label: "Conquista", cls: "bg-warning-subtle text-warning-emphasis" },
+        article: { label: "Artigo", cls: "bg-success-subtle text-success-emphasis" },
     };
+    return map[cat] || { label: cat, cls: "bg-light text-secondary" };
 };
 
-const transferLeadershipTo = (memberId) => {
-    openConfirmation({
-        message: "Transferir Liderança",
-        subMessage: "Deseja transferir a liderança da guild para este integrante?",
-        confirmText: "Transferir",
-        onConfirm: () => {
-            router.post(
-                guildRoute("leader", currentGuild.id),
-                { leader_id: memberId },
-                { preserveScroll: true }
-            );
-        },
-    });
+const trophyVariant = (placement) => {
+    if (placement === 1) return "sg-trophy-card--gold";
+    if (placement === 2) return "sg-trophy-card--silver";
+    if (placement === 3) return "sg-trophy-card--bronze";
+    return "";
 };
 
-// Ações de Membros
-const handleRemoveMember = (member) => {
-    openConfirmation({
-        message: "Remover Integrante",
-        subMessage: `Tem certeza de que deseja remover ${member.name} da guild?`,
-        confirmText: "Remover",
-        onConfirm: () => {
-            router.delete(guildRoute("members.remove", { id: currentGuild.id, userId: member.id }));
-        },
-    });
+const medalBadgeClass = (placement) => {
+    if (placement === 1) return "bg-warning text-dark";
+    if (placement === 2) return "bg-secondary text-white";
+    if (placement === 3) return "bg-danger-subtle text-danger-emphasis border border-danger-subtle";
+    return "bg-primary-subtle text-primary";
 };
 
-const handleLeaveGuild = () => {
-    openConfirmation({
-        message: "Sair da Guild",
-        subMessage: "Tem certeza de que deseja sair desta guild?",
-        confirmText: "Sair",
-        onConfirm: () => {
-            router.post(guildRoute("leave", currentGuild.id));
-        },
-    });
-};
-
-const handleDeleteGuild = () => {
-    openConfirmation({
-        message: "Excluir Guild",
-        subMessage: "ATENÇÃO: Deseja realmente excluir esta guild? Esta ação é irreversível.",
-        confirmText: "Sim, Excluir",
-        onConfirm: () => {
-            router.delete(guildRoute("destroy", currentGuild.id));
-        },
-    });
-};
-
-// Ações de Convites
-const handleResendInvite = (inviteId) => {
-    router.post(guildRoute("invite.resend", inviteId));
-};
-
-const handleCancelInvite = (inviteId) => {
-    openConfirmation({
-        message: "Cancelar Convite",
-        subMessage: "Deseja realmente cancelar este convite?",
-        confirmText: "Cancelar Convite",
-        onConfirm: () => {
-            router.delete(guildRoute("invite.cancel", inviteId));
-        },
-    });
-};
-
-const formatDate = (isoString) => {
-    if (!isoString) return "";
-    const date = new Date(isoString);
-    return date.toLocaleDateString("pt-BR", {
+const formatDate = (dateStr) => {
+    if (!dateStr) return "";
+    return new Date(dateStr).toLocaleDateString("pt-BR", {
         day: "2-digit",
-        month: "2-digit",
+        month: "short",
         year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
     });
 };
 </script>
 
 <template>
-    <Head>
-        <title>Guild | {{ currentGuild.name }}</title>
-    </Head>
+    <Head :title="`Guilda: ${currentGuild.name}`" />
 
-    <div class="py-3">
-        <!-- Navegação de Retorno -->
-        <div class="mb-3">
-            <Link
-                :href="guildRoute('index')"
-                class="text-decoration-none text-muted small d-inline-flex align-items-center gap-2"
-            >
-                <font-awesome-icon :icon="['fas', 'arrow-left']" />
-                <span>Voltar para Minhas Guilds</span>
-            </Link>
-        </div>
-
-        <!-- Cabeçalho Limpo e Minimalista da Guild -->
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4 bg-white">
-            <div class="card-body p-4">
-                <div class="d-flex align-items-center gap-3">
-                    <!-- Imagem / Logo da Guild -->
-                    <div
-                        v-if="currentGuild.logo || currentGuild.image_url"
-                        class="rounded-4 overflow-hidden border bg-light flex-shrink-0 guild-avatar"
-                    >
-                        <img :src="currentGuild.logo || currentGuild.image_url" :alt="currentGuild.name" class="w-100 h-100 object-fit-cover" />
-                    </div>
-                    <div
-                        v-else
-                        class="rounded-4 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0 fw-bold fs-2 guild-avatar"
-                    >
-                        {{ currentGuild.name?.charAt(0)?.toUpperCase() || 'G' }}
-                    </div>
-
-                    <div>
-                        <div class="d-flex align-items-center flex-wrap gap-2">
-                            <h1 class="h3 fw-bold text-dark mb-0">{{ currentGuild.name }}</h1>
-                            <span v-if="isCreator" class="badge bg-dark text-white">
-                                <font-awesome-icon :icon="['fas', 'shield']" class="me-1 small" /> Criador
-                            </span>
-                            <span v-if="isLeader" class="badge bg-warning text-dark">
-                                <font-awesome-icon :icon="['fas', 'crown']" class="me-1 small" /> Líder
-                            </span>
-                            <span v-else-if="!currentGuild.leader_id" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                                Líder em aberto
-                            </span>
-                            <span v-else class="badge bg-light text-secondary border">
-                                Integrante
-                            </span>
-                        </div>
-                    </div>
+    <!-- HERO COMUNIDADE -->
+    <div class="sg-hero sg-hero--guild p-4 p-lg-5 mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-start gap-4">
+            <div class="d-flex align-items-start gap-3 gap-md-4 flex-grow-1">
+                <div class="sg-emblem sg-emblem--emerald flex-shrink-0">
+                    <img
+                        v-if="currentGuild.logo"
+                        :src="`/storage/${currentGuild.logo}`"
+                        :alt="currentGuild.name"
+                        class="w-100 h-100 object-fit-cover"
+                    />
+                    <span v-else>{{ getInitials(currentGuild.name) }}</span>
                 </div>
-            </div>
-        </div>
 
-        <!-- Navegação por Abas Responsiva da Guild -->
-        <ul class="nav nav-pills gap-2 border-bottom pb-3 mb-4 flex-nowrap overflow-x-auto" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button
-                    type="button"
-                    class="nav-link d-inline-flex align-items-center gap-2 text-nowrap rounded-pill py-2 px-3 fw-semibold border"
-                    :class="activeTab === 'members' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'"
-                    @click="activeTab = 'members'"
-                >
-                    <font-awesome-icon :icon="['fas', 'users']" />
-                    <span>Integrantes</span>
-                    <span
-                        class="badge rounded-pill ms-1"
-                        :class="activeTab === 'members' ? 'bg-white text-primary' : 'bg-secondary text-white'"
-                    >
-                        {{ currentGuild.members ? currentGuild.members.length : 0 }}
-                    </span>
-                </button>
-            </li>
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="sg-hero-eyebrow">
+                            <font-awesome-icon :icon="['fas', 'shield-halved']" />
+                            <span>Guilda / Comunidade</span>
+                        </span>
+                        <span v-if="isLeader" class="badge rounded-pill bg-warning text-dark fw-semibold px-3 py-1">
+                            <font-awesome-icon :icon="['fas', 'crown']" class="me-1" /> Líder
+                        </span>
+                        <span v-else-if="isModerator" class="badge rounded-pill bg-info text-dark fw-semibold px-3 py-1">
+                            <font-awesome-icon :icon="['fas', 'shield-halved']" class="me-1" /> Moderador
+                        </span>
+                    </div>
 
-            <li class="nav-item" role="presentation">
-                <button
-                    type="button"
-                    class="nav-link d-inline-flex align-items-center gap-2 text-nowrap rounded-pill py-2 px-3 fw-semibold border"
-                    :class="activeTab === 'invites' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'"
-                    @click="activeTab = 'invites'"
-                >
-                    <font-awesome-icon :icon="['fas', 'envelope']" />
-                    <span>Convites</span>
-                    <span
-                        class="badge rounded-pill ms-1"
-                        :class="activeTab === 'invites' ? 'bg-white text-primary' : 'bg-secondary text-white'"
-                    >
-                        {{ currentGuild.invitations ? currentGuild.invitations.length : 0 }}
-                    </span>
-                </button>
-            </li>
+                    <h1 class="h2 fw-bold text-white mb-1">{{ currentGuild.name }}</h1>
+                    <p v-if="currentGuild.tagline" class="fw-semibold mb-2" style="color: #a5b4fc;">
+                        {{ currentGuild.tagline }}
+                    </p>
+                    <p v-if="currentGuild.description" class="text-white-50 mb-3" style="max-width: 650px;">
+                        {{ currentGuild.description }}
+                    </p>
 
-            <li class="nav-item" role="presentation">
-                <button
-                    type="button"
-                    class="nav-link d-inline-flex align-items-center gap-2 text-nowrap rounded-pill py-2 px-3 fw-semibold border"
-                    :class="activeTab === 'hackathons' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'"
-                    @click="activeTab = 'hackathons'"
-                >
-                    <font-awesome-icon :icon="['fas', 'trophy']" />
-                    <span>Hackathons</span>
-                    <span
-                        class="badge rounded-pill ms-1"
-                        :class="activeTab === 'hackathons' ? 'bg-white text-primary' : 'bg-secondary text-white'"
-                    >
-                        {{ currentGuild.registrations ? currentGuild.registrations.length : 0 }}
-                    </span>
-                </button>
-            </li>
+                    <div class="d-flex flex-wrap gap-3 small text-white-50 mb-3">
+                        <span v-if="currentGuild.institution">
+                            <font-awesome-icon :icon="['fas', 'building-columns']" class="me-1 text-info" />
+                            {{ currentGuild.institution }}
+                        </span>
+                        <span v-if="currentGuild.location">
+                            <font-awesome-icon :icon="['fas', 'location-dot']" class="me-1 text-warning" />
+                            {{ currentGuild.location }}
+                        </span>
+                    </div>
 
-            <li class="nav-item" role="presentation">
-                <button
-                    type="button"
-                    class="nav-link d-inline-flex align-items-center gap-2 text-nowrap rounded-pill py-2 px-3 fw-semibold border"
-                    :class="activeTab === 'overview' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'"
-                    @click="activeTab = 'overview'"
-                >
-                    <font-awesome-icon :icon="['fas', 'circle-info']" />
-                    <span>Informações da Guild</span>
-                </button>
-            </li>
-        </ul>
-
-        <!-- Viewport do Conteúdo das Abas da Guild -->
-        <div class="tab-content-viewport pb-5">
-            <!-- ABA 1: INTEGRANTES -->
-            <div v-if="activeTab === 'members'">
-                <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
-                    <div class="card-header bg-transparent py-3 border-bottom d-flex justify-content-between align-items-center">
-                        <div>
-                            <h5 class="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-                                <font-awesome-icon :icon="['fas', 'users']" class="text-primary" />
-                                <span>Membros da guild ({{ currentGuild.members ? currentGuild.members.length : 0 }})</span>
-                            </h5>
-                        </div>
-                        <button
-                            v-if="canManage"
-                            type="button"
-                            class="btn btn-outline-primary btn-sm rounded-pill px-3"
-                            @click="activeTab = 'invites'"
+                    <div v-if="socialEntries.length > 0" class="d-flex flex-wrap gap-2">
+                        <a
+                            v-for="social in socialEntries"
+                            :key="social.key"
+                            :href="social.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="sg-social-pill"
                         >
-                            <font-awesome-icon :icon="['fas', 'user-plus']" class="me-1" />
-                            <span>Convidar Membro</span>
-                        </button>
-                    </div>
-
-                    <div class="card-body p-0">
-                        <ul class="list-group list-group-flush">
-                            <li
-                                v-for="member in currentGuild.members"
-                                :key="member.id"
-                                class="list-group-item d-flex justify-content-between align-items-center p-3"
-                            >
-                                <div class="d-flex align-items-center gap-3">
-                                    <div
-                                        class="rounded-circle bg-secondary bg-opacity-10 text-secondary d-flex align-items-center justify-content-center fw-bold"
-                                        style="width: 44px; height: 44px;"
-                                    >
-                                        {{ member.name?.charAt(0)?.toUpperCase() || 'U' }}
-                                    </div>
-                                    <div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <h6 class="mb-0 fw-bold text-dark">{{ member.name }}</h6>
-                                            <span v-if="member.id === currentUserId" class="badge bg-light text-dark border small">Você</span>
-                                        </div>
-                                        <small class="text-muted">{{ member.email }}</small>
-                                    </div>
-                                </div>
-
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span v-if="currentGuild.creator_id === member.id" class="badge bg-dark text-white">
-                                        <font-awesome-icon :icon="['fas', 'shield']" class="me-1 small" /> Criador
-                                    </span>
-                                    <span v-if="member.id === currentGuild.leader_id" class="badge bg-warning text-dark">
-                                        <font-awesome-icon :icon="['fas', 'crown']" class="me-1 small" /> Líder
-                                    </span>
-                                    <span v-else class="badge bg-light text-secondary border">
-                                        Integrante
-                                    </span>
-
-                                    <div v-if="canManage && member.id !== currentUserId" class="d-flex gap-1 ms-2">
-                                        <button
-                                            v-if="member.id !== currentGuild.leader_id"
-                                            type="button"
-                                            class="btn btn-outline-warning btn-sm py-1 px-2 small"
-                                            title="Tornar Líder da Guild"
-                                            @click="transferLeadershipTo(member.id)"
-                                        >
-                                            <font-awesome-icon :icon="['fas', 'crown']" class="me-1" />
-                                            <span>Tornar Líder</span>
-                                        </button>
-                                        <button
-                                            v-if="currentGuild.creator_id !== member.id"
-                                            type="button"
-                                            class="btn btn-outline-danger btn-sm py-1 px-2 small"
-                                            title="Remover integrante da guild"
-                                            @click="handleRemoveMember(member)"
-                                        >
-                                            <font-awesome-icon :icon="['fas', 'user-minus']" class="me-1" />
-                                            <span>Remover</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </li>
-                        </ul>
+                            <font-awesome-icon :icon="social.icon" />
+                            <span>{{ social.label }}</span>
+                        </a>
                     </div>
                 </div>
             </div>
 
-            <!-- ABA 2: CONVITES -->
-            <div v-if="activeTab === 'invites'">
-                <div class="row g-4">
-                    <!-- Formulário de Envio de Convite -->
-                    <div v-if="canManage || isLeader" class="col-lg-5">
-                        <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
-                            <div class="card-header bg-transparent py-3 border-bottom">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-                                    <font-awesome-icon :icon="['fas', 'user-plus']" class="text-success" />
-                                    <span>Convidar por E-mail</span>
-                                </h5>
-                            </div>
-                            <div class="card-body p-4">
-                                <form @submit.prevent="submitInvite">
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-dark">E-mail do Participante</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light border-end-0 text-muted">
-                                                <font-awesome-icon :icon="['fas', 'envelope']" />
-                                            </span>
-                                            <input
-                                                v-model="inviteForm.email_or_username"
-                                                type="email"
-                                                class="form-control border-start-0 bg-light"
-                                                placeholder="participante@email.com"
-                                                required
-                                            />
-                                        </div>
-                                        <div class="form-text small mt-1">
-                                            O participante receberá um e-mail com link exclusivo para aceitar o convite para esta guild.
-                                        </div>
-                                        <div v-if="inviteForm.errors.email_or_username" class="text-danger small mt-1">
-                                            {{ inviteForm.errors.email_or_username }}
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="submit"
-                                        class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2 rounded-pill py-2 shadow-sm"
-                                        :disabled="inviteForm.processing"
-                                    >
-                                        <font-awesome-icon :icon="['fas', 'paper-plane']" />
-                                        <span>{{ inviteForm.processing ? 'Enviando...' : 'Enviar Convite por E-mail' }}</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Lista de Convites Enviados -->
-                    <div :class="(canManage || isLeader) ? 'col-lg-7' : 'col-12'">
-                        <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
-                            <div class="card-header bg-transparent py-3 border-bottom d-flex justify-content-between align-items-center">
-                                <h5 class="card-title mb-0 fw-bold text-dark d-flex align-items-center gap-2">
-                                    <font-awesome-icon :icon="['fas', 'clock-rotate-left']" class="text-muted" />
-                                    <span>Histórico de Convites</span>
-                                </h5>
-                                <span class="badge bg-light text-secondary border">
-                                    {{ currentGuild.invitations ? currentGuild.invitations.length : 0 }} registro(s)
-                                </span>
-                            </div>
-
-                            <div class="card-body p-0">
-                                <div v-if="!currentGuild.invitations || currentGuild.invitations.length === 0" class="text-muted text-center py-5 small">
-                                    <font-awesome-icon :icon="['fas', 'envelope-open']" class="fs-2 text-muted opacity-50 mb-2 d-block" />
-                                    Nenhum convite emitido para esta guild até o momento.
-                                </div>
-
-                                <ul v-else class="list-group list-group-flush">
-                                    <li
-                                        v-for="inv in currentGuild.invitations"
-                                        :key="inv.id"
-                                        class="list-group-item p-3 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2"
-                                    >
-                                        <div>
-                                            <strong class="text-dark small d-block">{{ inv.email || inv.invitee?.email }}</strong>
-                                            <span v-if="inv.expires_at" class="text-muted small">
-                                                Expira em: {{ formatDate(inv.expires_at) }}
-                                            </span>
-                                            <span v-else class="text-muted small">
-                                                Enviado em: {{ formatDate(inv.created_at) }}
-                                            </span>
-                                        </div>
-
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span class="badge" :class="{
-                                                'bg-warning text-dark': inv.status === 'pending',
-                                                'bg-success': inv.status === 'accepted',
-                                                'bg-secondary': inv.status === 'declined' || inv.status === 'cancelled'
-                                            }">
-                                                {{ inv.status === 'pending' ? 'Pendente' : (inv.status === 'accepted' ? 'Aceito' : 'Recusado/Cancelado') }}
-                                            </span>
-
-                                            <div v-if="inv.status === 'pending' && canManage" class="d-flex gap-1 ms-2">
-                                                <button
-                                                    type="button"
-                                                    class="btn btn-outline-primary btn-sm py-1 px-2 small"
-                                                    title="Reenviar e-mail de convite"
-                                                    @click="handleResendInvite(inv.id)"
-                                                >
-                                                    Reenviar
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    class="btn btn-outline-danger btn-sm py-1 px-2 small"
-                                                    title="Cancelar convite"
-                                                    @click="handleCancelInvite(inv.id)"
-                                                >
-                                                    Cancelar
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ABA 3: HACKATHONS -->
-            <div v-if="activeTab === 'hackathons'">
-                <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
-                    <div class="card-header bg-transparent py-3 border-bottom d-flex justify-content-between align-items-center">
-                        <div>
-                            <h5 class="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-                                <font-awesome-icon :icon="['fas', 'trophy']" class="text-warning" />
-                                <span>Participações em Hackathons ({{ currentGuild.registrations ? currentGuild.registrations.length : 0 }})</span>
-                            </h5>
-                            <span class="text-muted small">Eventos competitivos em que membros ou equipes desta guild participaram</span>
-                        </div>
-                    </div>
-
-                    <div class="card-body p-4">
-                        <div v-if="!currentGuild.registrations || currentGuild.registrations.length === 0" class="text-center py-5 text-muted">
-                            <font-awesome-icon :icon="['fas', 'trophy']" class="fs-1 text-warning opacity-50 mb-3 d-block" />
-                            <h6 class="fw-bold text-dark">Nenhuma participação registrada</h6>
-                            <p class="small text-secondary mb-3">
-                                Esta guild ainda não possui registros de participações em hackathons. Os membros podem formar equipes para disputar desafios na plataforma.
-                            </p>
-                            <Link :href="route('participant.hackathon.index')" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                                Explorar Hackathons
-                            </Link>
-                        </div>
-
-                        <div v-else class="row g-3">
-                            <div v-for="reg in currentGuild.registrations" :key="reg.id" class="col-12 col-md-6">
-                                <div class="card border rounded-3 p-3 bg-light bg-opacity-25 h-100 d-flex flex-column justify-content-between">
-                                    <div>
-                                        <div class="d-flex justify-content-between align-items-start mb-2">
-                                            <span class="badge bg-light text-secondary border small">
-                                                {{ reg.hackathon?.organization?.name || 'Evento' }}
-                                            </span>
-                                            <span class="badge" :class="{
-                                                'bg-success': reg.status === 'approved',
-                                                'bg-warning text-dark': reg.status === 'pending',
-                                                'bg-secondary': reg.status === 'cancelled'
-                                            }">
-                                                {{ reg.status === 'approved' ? 'Aprovado' : reg.status }}
-                                            </span>
-                                        </div>
-                                        <h6 class="fw-bold text-dark mb-1">{{ reg.hackathon?.title }}</h6>
-                                    </div>
-                                    <div class="mt-3 text-end">
-                                        <Link
-                                            v-if="reg.hackathon?.slug"
-                                            :href="route('hackathon.show', reg.hackathon.slug)"
-                                            class="btn btn-sm btn-outline-primary rounded-pill px-3"
-                                        >
-                                            Ver Evento
-                                        </Link>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ABA 4: INFORMAÇÕES & GOVERNANÇA -->
-            <div v-if="activeTab === 'overview'">
-                <div class="row g-4">
-                    <div class="col-lg-8">
-                        <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
-                            <div class="card-header bg-transparent py-3 border-bottom d-flex justify-content-between align-items-center">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-                                    <font-awesome-icon :icon="['fas', 'circle-info']" class="text-primary" />
-                                    <span>Sobre a Guild</span>
-                                </h5>
-                                <button
-                                    v-if="canManage"
-                                    type="button"
-                                    class="btn btn-outline-secondary btn-sm rounded-pill px-3"
-                                    @click="showEditModal = true"
-                                >
-                                    <font-awesome-icon :icon="['fas', 'pen-to-square']" class="me-1" />
-                                    <span>Editar Dados</span>
-                                </button>
-                            </div>
-                            <div class="card-body p-4">
-                                <div class="mb-3">
-                                    <label class="form-label text-muted small fw-semibold text-uppercase">Nome da Guild</label>
-                                    <div class="fs-5 fw-bold text-dark">{{ currentGuild.name }}</div>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label text-muted small fw-semibold text-uppercase">Descrição / Manifesto</label>
-                                    <p class="text-secondary mb-0">
-                                        {{ currentGuild.description || 'Nenhuma descrição informada para esta guild.' }}
-                                    </p>
-                                </div>
-                                <div class="row g-3 pt-3 border-top">
-                                    <div class="col-sm-6">
-                                        <label class="form-label text-muted small fw-semibold text-uppercase">Criador Original</label>
-                                        <div class="fw-semibold text-dark">{{ currentGuild.creator?.name || 'Não identificado' }}</div>
-                                    </div>
-                                    <div class="col-sm-6">
-                                        <label class="form-label text-muted small fw-semibold text-uppercase">Líder Atual</label>
-                                        <div class="fw-semibold text-dark">{{ currentGuild.leader?.name || 'Liderança em aberto' }}</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-lg-4">
-                        <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
-                            <div class="card-header bg-transparent py-3 border-bottom">
-                                <h6 class="card-title mb-0 fw-bold text-dark">Ações da Guild</h6>
-                            </div>
-                            <div class="card-body p-4 d-flex flex-column gap-2">
-                                <button
-                                    v-if="canManage"
-                                    type="button"
-                                    class="btn btn-outline-warning w-100 d-inline-flex align-items-center justify-content-center gap-2 rounded-pill py-2"
-                                    @click="showElectLeaderModal = true"
-                                >
-                                    <font-awesome-icon :icon="['fas', 'crown']" />
-                                    <span>Transferir Liderança</span>
-                                </button>
-
-                                <button
-                                    v-if="!isCreator"
-                                    type="button"
-                                    class="btn btn-outline-secondary w-100 d-inline-flex align-items-center justify-content-center gap-2 rounded-pill py-2"
-                                    @click="handleLeaveGuild"
-                                >
-                                    <font-awesome-icon :icon="['fas', 'right-from-bracket']" />
-                                    <span>Sair da Guild</span>
-                                </button>
-
-                                <button
-                                    v-if="isCreator"
-                                    type="button"
-                                    class="btn btn-outline-danger w-100 d-inline-flex align-items-center justify-content-center gap-2 rounded-pill py-2"
-                                    @click="handleDeleteGuild"
-                                >
-                                    <font-awesome-icon :icon="['fas', 'trash']" />
-                                    <span>Excluir Guild</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                <Link
+                    :href="route('participant.guilds.index')"
+                    class="btn btn-outline-light btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                >
+                    <font-awesome-icon :icon="['fas', 'arrow-left']" />
+                    <span>Guildas</span>
+                </Link>
+                <Link
+                    :href="route('guild.show', currentGuild.slug)"
+                    class="btn btn-light text-dark btn-sm fw-semibold rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                >
+                    <font-awesome-icon :icon="['fas', 'arrow-up-right-from-square']" class="text-primary" />
+                    <span>Página Pública</span>
+                </Link>
             </div>
         </div>
 
-        <!-- Modal de Edição da Guild -->
-        <ModalDialog
-            :is-visible="showEditModal"
-            title="Editar Dados da Guild"
-            size="md"
-            @close="showEditModal = false"
-        >
-            <form @submit.prevent="submitEdit">
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold text-dark">Nome da Guild</label>
-                    <input v-model="editForm.name" type="text" class="form-control" required />
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold text-dark">Descrição</label>
-                    <textarea v-model="editForm.description" class="form-control" rows="3"></textarea>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold text-dark">Logo / Imagem da Guild</label>
-                    <input type="file" class="form-control" accept="image/*" @change="handleImageUpload" />
-                    <div v-if="imagePreview" class="mt-2 text-center">
-                        <img :src="imagePreview" alt="Prévia" class="rounded-3 border object-fit-cover" style="width: 80px; height: 80px;" />
-                    </div>
-                    <div v-if="currentGuild.logo && !editForm.remove_image" class="mt-2">
-                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 small" @click="markRemoveImage">
-                            Remover Imagem Atual
-                        </button>
-                    </div>
-                </div>
-                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-                    <button type="button" class="btn btn-secondary" @click="showEditModal = false">Cancelar</button>
-                    <button type="submit" class="btn btn-primary" :disabled="editForm.processing">Salvar Alterações</button>
-                </div>
-            </form>
-        </ModalDialog>
+        <div class="d-flex flex-wrap gap-3 mt-4 pt-2">
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value">{{ currentGuild.members?.length || 0 }}</div>
+                <div class="sg-kpi-label">Membros</div>
+            </div>
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value text-info">{{ moderatorsCount }}</div>
+                <div class="sg-kpi-label">Moderadores</div>
+            </div>
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value text-warning">{{ championsShowcase.stats?.total_trophies || 0 }}</div>
+                <div class="sg-kpi-label">Troféus na Vitrine</div>
+            </div>
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value" style="color: #34d399;">{{ posts.length }}</div>
+                <div class="sg-kpi-label">Posts & Eventos</div>
+            </div>
+        </div>
+    </div>
 
-        <!-- Modal de Definição / Transferência de Liderança -->
-        <ModalDialog
-            :is-visible="showElectLeaderModal"
-            title="Transferir Liderança"
-            size="md"
-            @close="showElectLeaderModal = false"
-        >
-            <form @submit.prevent="submitElectLeader">
-                <p class="text-muted small mb-3">
-                    Selecione um dos integrantes da guild para assumir o papel de líder:
-                </p>
-                <div class="mb-3">
-                    <select v-model="leaderForm.leader_id" class="form-select" required>
-                        <option value="" disabled>Selecione um integrante...</option>
-                        <option v-for="member in currentGuild.members" :key="member.id" :value="member.id">
-                            {{ member.name }} ({{ member.email }}) {{ member.id === currentGuild.leader_id ? '— [Atual Líder]' : '' }}
-                        </option>
+    <!-- ABAS SEGMENTADAS -->
+    <div class="mb-4">
+        <div class="sg-tabs">
+            <button
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'members' }"
+                @click="activeTab = 'members'"
+            >
+                <font-awesome-icon :icon="['fas', 'users']" />
+                <span>Membros & Moderação</span>
+                <span class="sg-tab-count">{{ currentGuild.members?.length || 0 }}</span>
+            </button>
+
+            <button
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'blog' }"
+                @click="activeTab = 'blog'"
+            >
+                <font-awesome-icon :icon="['fas', 'newspaper']" />
+                <span>Posts</span>
+                <span class="sg-tab-count">{{ posts.length }}</span>
+            </button>
+            
+            <button
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'champions' }"
+                @click="activeTab = 'champions'"
+            >
+                <font-awesome-icon :icon="['fas', 'trophy']" />
+                <span>Premiações</span>
+                <span class="sg-tab-count">{{ championsShowcase.achievements?.length || 0 }}</span>
+            </button>
+
+            <button
+                v-if="canManage"
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'settings' }"
+                @click="activeTab = 'settings'"
+            >
+                <font-awesome-icon :icon="['fas', 'gear']" />
+                <span>Configurações & Redes</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ABA 1: MEMBROS & MODERAÇÃO -->
+    <div v-if="activeTab === 'members'" class="row g-4 pb-5">
+        <div class="col-12 col-lg-7">
+            <div class="sg-card p-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h5 class="fw-bold mb-0">Membros da Comunidade</h5>
+                        <small class="text-muted">Sem limite de participantes — gerido por líder e moderadores.</small>
+                    </div>
+                    <button
+                        v-if="canManage && (currentGuild.members?.length || 0) > 1"
+                        type="button"
+                        class="btn btn-warning text-dark btn-sm rounded-pill px-3 fw-semibold"
+                        @click="showTransferModal = true"
+                    >
+                        <font-awesome-icon :icon="['fas', 'crown']" class="me-1" />
+                        Transferir Liderança
+                    </button>
+                </div>
+
+                <div class="d-flex flex-column flex-sm-row gap-2 mb-3">
+                    <div class="sg-search-bar flex-grow-1">
+                        <font-awesome-icon :icon="['fas', 'magnifying-glass']" class="text-muted small" />
+                        <input v-model="memberSearch" type="text" placeholder="Filtrar membros..." />
+                    </div>
+                    <select v-model="roleFilter" class="form-select form-select-sm rounded-pill bg-light" style="max-width: 170px;">
+                        <option value="all">Todos os papéis</option>
+                        <option value="leader">Líder</option>
+                        <option value="moderator">Moderadores</option>
+                        <option value="member">Membros</option>
                     </select>
                 </div>
-                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-                    <button type="button" class="btn btn-secondary" @click="showElectLeaderModal = false">Cancelar</button>
-                    <button type="submit" class="btn btn-warning" :disabled="leaderForm.processing || !leaderForm.leader_id">
-                        Confirmar Liderança
+
+                <div class="d-flex flex-column gap-2">
+                    <div
+                        v-for="member in filteredMembers"
+                        :key="member.id"
+                        class="p-3 rounded-4 border border-light-subtle bg-light bg-opacity-50 d-flex justify-content-between align-items-center gap-2 flex-wrap"
+                    >
+                        <div class="d-flex align-items-center gap-3">
+                            <div
+                                class="sg-avatar"
+                                :class="{
+                                    'sg-avatar--leader': member.id === currentGuild.leader_id,
+                                    'sg-avatar--mod': member.pivot?.role === 'moderator',
+                                }"
+                            >
+                                {{ getInitials(member.name) }}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
+                                    <span>{{ member.name }}</span>
+                                    <span v-if="member.id === currentGuild.leader_id" class="badge rounded-pill bg-warning text-dark">
+                                        <font-awesome-icon :icon="['fas', 'crown']" class="me-1" /> Líder
+                                    </span>
+                                    <span v-else-if="member.pivot?.role === 'moderator'" class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">
+                                        <font-awesome-icon :icon="['fas', 'shield-halved']" class="me-1" /> Moderador
+                                    </span>
+                                    <span v-else class="badge rounded-pill bg-white text-secondary border">Membro</span>
+                                </div>
+                                <div class="small text-muted">{{ member.email }}</div>
+                            </div>
+                        </div>
+
+                        <div v-if="member.id !== currentGuild.leader_id" class="d-flex gap-1">
+                            <button
+                                v-if="canManage"
+                                type="button"
+                                class="btn btn-outline-primary btn-sm rounded-pill"
+                                @click="toggleModerator(member)"
+                            >
+                                {{ member.pivot?.role === "moderator" ? "Remover Mod" : "Promover Mod" }}
+                            </button>
+                            <button
+                                v-if="canManageMembers && (canManage || member.pivot?.role !== 'moderator')"
+                                type="button"
+                                class="btn btn-outline-danger btn-sm rounded-pill"
+                                @click="removeMember(member)"
+                            >
+                                Remover
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-top text-end">
+                    <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" @click="leaveGuild">
+                        Sair da Guilda
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div v-if="canManageMembers" class="sg-card sg-card--accent-top sg-card--accent-emerald p-4 mb-4">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <div class="icon-bubble bg-success-subtle text-success" style="width: 38px; height: 38px;">
+                        <font-awesome-icon :icon="['fas', 'user-plus']" />
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-0 h6">Adicionar Pessoa à Guilda</h5>
+                        <small class="text-muted">Permissão de líder e moderadores</small>
+                    </div>
+                </div>
+
+                <form @submit.prevent="submitAddMember" class="mb-4">
+                    <div class="mb-2">
+                        <input
+                            v-model="addMemberForm.email_or_username"
+                            type="text"
+                            class="form-control"
+                            placeholder="E-mail ou username do participante"
+                            required
+                        />
+                    </div>
+                    <div v-if="canManage" class="mb-2">
+                        <select v-model="addMemberForm.role" class="form-select form-select-sm">
+                            <option value="member">Adicionar como Membro</option>
+                            <option value="moderator">Adicionar como Moderador</option>
+                        </select>
+                    </div>
+                    <div v-if="addMemberForm.errors.email_or_username" class="text-danger small mb-2">
+                        {{ addMemberForm.errors.email_or_username }}
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" :disabled="addMemberForm.processing">
+                        Adicionar à Guilda
+                    </button>
+                </form>
+
+                <hr />
+
+                <h6 class="fw-bold mb-2 small text-uppercase text-muted font-tech">Ou Enviar Convite por E-mail</h6>
+                <form @submit.prevent="submitInvite">
+                    <div class="input-group input-group-sm">
+                        <input
+                            v-model="inviteForm.email_or_username"
+                            type="text"
+                            class="form-control"
+                            placeholder="convidado@email.com"
+                            required
+                        />
+                        <button type="submit" class="btn btn-outline-primary fw-semibold" :disabled="inviteForm.processing">
+                            Convidar
+                        </button>
+                    </div>
+                    <div v-if="inviteForm.errors.email_or_username" class="text-danger small mt-1">
+                        {{ inviteForm.errors.email_or_username }}
+                    </div>
+                </form>
+            </div>
+
+            <div v-else class="sg-card p-4">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <font-awesome-icon :icon="['fas', 'lock']" class="text-muted" />
+                    <h6 class="fw-bold mb-0">Gestão de Entrada</h6>
+                </div>
+                <p class="small text-muted mb-0">
+                    Somente o líder e os moderadores da guilda podem adicionar ou remover membros da comunidade.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 2: VITRINE DOS CAMPEÕES -->
+    <div v-if="activeTab === 'champions'" class="pb-5">
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="sg-card p-3 text-center">
+                    <div class="fs-4 fw-bold text-warning font-tech">🥇 {{ championsShowcase.stats?.first_places || 0 }}</div>
+                    <div class="small text-muted">1º Lugares</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="sg-card p-3 text-center">
+                    <div class="fs-4 fw-bold text-secondary font-tech">🥈 {{ championsShowcase.stats?.second_places || 0 }}</div>
+                    <div class="small text-muted">2º Lugares</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="sg-card p-3 text-center">
+                    <div class="fs-4 fw-bold font-tech" style="color: #d97706;">🥉 {{ championsShowcase.stats?.third_places || 0 }}</div>
+                    <div class="small text-muted">3º Lugares</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="sg-card p-3 text-center">
+                    <div class="fs-4 fw-bold text-primary font-tech">{{ championsShowcase.stats?.champions_count || 0 }}</div>
+                    <div class="small text-muted">Campeões da Guilda</div>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="!championsShowcase.achievements?.length" class="sg-card p-5 text-center">
+            <div class="icon-bubble icon-bubble--xl bg-warning-subtle text-warning mx-auto mb-3">
+                <font-awesome-icon :icon="['fas', 'trophy']" class="fs-2" />
+            </div>
+            <h5 class="fw-bold text-dark">A Galeria dos Campeões está pronta para brilhar</h5>
+            <p class="small text-muted mx-auto mb-0" style="max-width: 520px;">
+                Sempre que membros desta guilda subirem ao pódio ou conquistarem prêmios em hackathons, os troféus aparecerão automaticamente nesta vitrine.
+            </p>
+        </div>
+
+        <div v-else class="row g-4">
+            <div v-for="item in championsShowcase.achievements" :key="item.id" class="col-12 col-md-6">
+                <div class="sg-trophy-card" :class="trophyVariant(item.placement)">
+                    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="sg-medal-badge" :class="medalBadgeClass(item.placement)">
+                                <font-awesome-icon :icon="['fas', 'trophy']" />
+                            </div>
+                            <div>
+                                <div class="font-tech fw-bold small text-uppercase text-dark">{{ item.award_title }}</div>
+                                <div class="small text-primary fw-semibold">{{ item.hackathon?.title }}</div>
+                            </div>
+                        </div>
+                        <span class="small text-muted">{{ formatDate(item.published_at) }}</span>
+                    </div>
+
+                    <h5 class="fw-bold text-dark mb-1">{{ item.project?.title || "Projeto Premiado" }}</h5>
+                    <p v-if="item.project?.short_description" class="small text-secondary mb-3">
+                        {{ item.project.short_description }}
+                    </p>
+
+                    <div class="mt-auto pt-3 border-top border-light-subtle">
+                        <div class="small text-muted mb-2">Membros da guilda nesta conquista:</div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span v-for="m in item.guild_members" :key="m.id" class="sg-tech-chip">
+                                {{ m.name }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 3: MINI-BLOG & EVENTOS -->
+    <div v-if="activeTab === 'blog'" class="pb-5">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold mb-0">Mini-blog da Guilda</h5>
+                <small class="text-muted">Publique notícias, divulgue eventos próprios e celebre conquistas da comunidade.</small>
+            </div>
+            <button
+                v-if="canPublishPosts"
+                type="button"
+                class="btn btn-primary rounded-pill px-4 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm"
+                @click="openNewPostModal"
+            >
+                <font-awesome-icon :icon="['fas', 'plus']" />
+                <span>Nova Publicação</span>
+            </button>
+        </div>
+
+        <div v-if="posts.length === 0" class="sg-card p-5 text-center">
+            <div class="icon-bubble icon-bubble--xl bg-primary-subtle text-primary mx-auto mb-3">
+                <font-awesome-icon :icon="['fas', 'newspaper']" class="fs-2" />
+            </div>
+            <h5 class="fw-bold text-dark">Nenhuma publicação no mini-blog ainda</h5>
+            <p class="small text-muted mb-0">
+                Líderes e moderadores podem criar posts de divulgação e anunciar eventos da comunidade aqui.
+            </p>
+        </div>
+
+        <div v-else class="row g-4">
+            <div v-for="post in posts" :key="post.id" class="col-12 col-md-6">
+                <div class="sg-post-card p-4">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                        <span class="badge rounded-pill px-3 py-1" :class="categoryMeta(post.category).cls">
+                            {{ categoryMeta(post.category).label }}
+                        </span>
+                        <span
+                            class="badge rounded-pill"
+                            :class="post.status === 'published' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'"
+                        >
+                            {{ post.status === "published" ? "Publicado" : "Rascunho" }}
+                        </span>
+                    </div>
+
+                    <h5 class="fw-bold text-dark mb-2">{{ post.title }}</h5>
+                    <p class="small text-secondary mb-3 flex-grow-1">
+                        {{ post.excerpt || post.content.slice(0, 150) }}
+                    </p>
+
+                    <div v-if="post.category === 'event' && (post.event_date || post.event_location)" class="sg-event-strip mb-3">
+                        <div class="icon-bubble bg-primary text-white" style="width: 36px; height: 36px; min-width: 36px;">
+                            <font-awesome-icon :icon="['fas', 'calendar-days']" class="small" />
+                        </div>
+                        <div class="small">
+                            <div v-if="post.event_date" class="fw-bold text-dark">{{ formatDate(post.event_date) }}</div>
+                            <div v-if="post.event_location" class="text-muted">{{ post.event_location }}</div>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-top d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                        <span class="small text-muted">Por <strong>{{ post.author?.name || "Moderação" }}</strong></span>
+                        <div class="d-flex gap-2">
+                            <Link
+                                v-if="post.status === 'published'"
+                                :href="route('guild.blog.show', [currentGuild.slug, post.slug])"
+                                class="btn btn-outline-primary btn-sm rounded-pill px-3"
+                            >
+                                Ler
+                            </Link>
+                            <button
+                                v-if="canPublishPosts"
+                                type="button"
+                                class="btn btn-outline-secondary btn-sm rounded-pill"
+                                @click="openEditPostModal(post)"
+                            >
+                                Editar
+                            </button>
+                            <button
+                                v-if="canPublishPosts"
+                                type="button"
+                                class="btn btn-outline-danger btn-sm rounded-pill"
+                                @click="deletePost(post)"
+                            >
+                                Excluir
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 4: CONFIGURAÇÕES & REDES SOCIAIS -->
+    <div v-if="activeTab === 'settings' && canManage" class="pb-5">
+        <div class="sg-card p-4 mb-4">
+            <h5 class="fw-bold mb-3">Identidade da Guilda & Redes Sociais</h5>
+            <form @submit.prevent="saveSettings">
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-semibold small">Nome da Guilda *</label>
+                        <input v-model="editForm.name" type="text" class="form-control" required />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-semibold small">Frase Curta (Tagline)</label>
+                        <input v-model="editForm.tagline" type="text" class="form-control" placeholder="Ex.: Liga Universitária de Tecnologia e Hackathons" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-semibold small">Instituição / Universidade</label>
+                        <input v-model="editForm.institution" type="text" class="form-control" placeholder="Ex.: USP, UFMG, Comunidade Dev SP" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-semibold small">Localização</label>
+                        <input v-model="editForm.location" type="text" class="form-control" placeholder="Ex.: São Paulo, SP • Online" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small">Sobre a Guilda</label>
+                        <textarea v-model="editForm.description" rows="3" class="form-control"></textarea>
+                    </div>
+                </div>
+
+                <hr class="my-4" />
+                <h6 class="fw-bold mb-3">Redes Sociais da Comunidade</h6>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">Website</label>
+                        <input v-model="editForm.social_links.website" type="url" class="form-control" placeholder="https://suaguilda.org" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">Instagram</label>
+                        <input v-model="editForm.social_links.instagram" type="url" class="form-control" placeholder="https://instagram.com/..." />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">LinkedIn</label>
+                        <input v-model="editForm.social_links.linkedin" type="url" class="form-control" placeholder="https://linkedin.com/company/..." />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">GitHub</label>
+                        <input v-model="editForm.social_links.github" type="url" class="form-control" placeholder="https://github.com/..." />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">Discord</label>
+                        <input v-model="editForm.social_links.discord" type="url" class="form-control" placeholder="https://discord.gg/..." />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">YouTube</label>
+                        <input v-model="editForm.social_links.youtube" type="url" class="form-control" placeholder="https://youtube.com/@..." />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small">X (Twitter)</label>
+                        <input v-model="editForm.social_links.x" type="url" class="form-control" placeholder="https://x.com/..." />
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold" :disabled="editForm.processing">
+                        Salvar Alterações
                     </button>
                 </div>
             </form>
-        </ModalDialog>
+        </div>
 
-        <!-- Modal de Confirmação Unificado -->
-        <ModalConfirmation
-            :is-visible="confirmationState.isVisible"
-            :message="confirmationState.message"
-            :sub-message="confirmationState.subMessage"
-            :confirm-text="confirmationState.confirmText"
-            :cancel-text="confirmationState.cancelText"
-            @confirm="confirmationState.onConfirm(); confirmationState.isVisible = false"
-            @close="confirmationState.isVisible = false"
-        />
+        <div class="sg-card border-danger border-opacity-25 p-4">
+            <h6 class="fw-bold text-danger">Excluir Guilda</h6>
+            <p class="small text-muted mb-3">A exclusão remove a guilda e cancela todos os convites pendentes.</p>
+            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" @click="deleteGuild">
+                Excluir Guilda
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL DE PUBLICAÇÃO DO MINI-BLOG -->
+    <div v-if="showPostModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px);">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+                <div class="modal-header border-bottom px-4 py-3 bg-light">
+                    <h5 class="modal-title fw-bold">{{ editingPostId ? "Editar Publicação" : "Nova Publicação no Mini-blog" }}</h5>
+                    <button type="button" class="btn-close" @click="showPostModal = false"></button>
+                </div>
+                <form @submit.prevent="submitPost">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12 col-md-8">
+                                <label class="form-label fw-semibold small">Título *</label>
+                                <input v-model="postForm.title" type="text" class="form-control" required />
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label fw-semibold small">Categoria</label>
+                                <select v-model="postForm.category" class="form-select">
+                                    <option value="news">Divulgação</option>
+                                    <option value="event">Evento</option>
+                                    <option value="achievement">Conquista</option>
+                                    <option value="article">Artigo</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold small">Resumo</label>
+                                <input v-model="postForm.excerpt" type="text" class="form-control" maxlength="300" placeholder="Breve resumo exibido nos cards..." />
+                            </div>
+                            <template v-if="postForm.category === 'event'">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small">Data do Evento</label>
+                                    <input v-model="postForm.event_date" type="datetime-local" class="form-control" />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small">Local / Formato</label>
+                                    <input v-model="postForm.event_location" type="text" class="form-control" placeholder="Auditório / Online" />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label fw-semibold small">Link de Inscrição / Página do Evento</label>
+                                    <input v-model="postForm.event_url" type="url" class="form-control" placeholder="https://..." />
+                                </div>
+                            </template>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold small">Conteúdo *</label>
+                                <textarea v-model="postForm.content" rows="6" class="form-control" required placeholder="Escreva o conteúdo completo..."></textarea>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label fw-semibold small">Status</label>
+                                <select v-model="postForm.status" class="form-select">
+                                    <option value="published">Publicado</option>
+                                    <option value="draft">Rascunho</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top px-4 py-3 bg-light">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill" @click="showPostModal = false">Cancelar</button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold" :disabled="postForm.processing">
+                            {{ editingPostId ? "Salvar Alterações" : "Publicar" }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE TRANSFERÊNCIA DE LIDERANÇA -->
+    <div v-if="showTransferModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+                <div class="modal-header border-bottom px-4 py-3 bg-light">
+                    <h5 class="modal-title fw-bold">Transferir Liderança da Guilda</h5>
+                    <button type="button" class="btn-close" @click="showTransferModal = false"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <select v-model="selectedLeaderId" class="form-select">
+                        <option value="" disabled>Selecione o novo líder...</option>
+                        <option
+                            v-for="m in (currentGuild.members || []).filter((u) => u.id !== currentGuild.leader_id)"
+                            :key="m.id"
+                            :value="m.id"
+                        >
+                            {{ m.name }} ({{ m.email }})
+                        </option>
+                    </select>
+                </div>
+                <div class="modal-footer border-top px-4 py-3 bg-light">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill" @click="showTransferModal = false">Cancelar</button>
+                    <button type="button" class="btn btn-warning text-dark fw-semibold rounded-pill px-4" :disabled="!selectedLeaderId" @click="transferLeadership">
+                        Confirmar
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>

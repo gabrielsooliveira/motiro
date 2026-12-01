@@ -17,6 +17,7 @@ class HackathonRegistration extends Model
         'hackathon_id',
         'user_id',
         'hackathon_group_id',
+        'squad_id',
         'guild_id',
         'team_id',
         'participation_type', // 'individual' ou 'team'
@@ -32,13 +33,12 @@ class HackathonRegistration extends Model
 
     public function setTeamIdAttribute($value)
     {
-        $this->attributes['guild_id'] = $value;
         $this->attributes['team_id'] = $value;
     }
 
     public function getTeamIdAttribute()
     {
-        return $this->attributes['guild_id'] ?? $this->attributes['team_id'] ?? null;
+        return $this->attributes['squad_id'] ?? $this->attributes['guild_id'] ?? $this->attributes['team_id'] ?? null;
     }
 
     protected function casts(): array
@@ -79,6 +79,11 @@ class HackathonRegistration extends Model
     public function hackathonGroup(): BelongsTo
     {
         return $this->group();
+    }
+
+    public function squad(): BelongsTo
+    {
+        return $this->belongsTo(Squad::class, 'squad_id');
     }
 
     public function guild(): BelongsTo

@@ -20,6 +20,10 @@ class HackathonRegistrationPolicy
             return true;
         }
 
+        if ($registration->squad_id && $registration->squad?->members()->where('users.id', $user->id)->exists()) {
+            return true;
+        }
+
         if ($registration->guild_id && $registration->guild?->members()->where('users.id', $user->id)->exists()) {
             return true;
         }
@@ -79,6 +83,10 @@ class HackathonRegistrationPolicy
     public function cancel(User $user, HackathonRegistration $registration): bool
     {
         if ($registration->user_id === $user->id) {
+            return true;
+        }
+
+        if ($registration->squad_id && $registration->squad?->leader_id === $user->id) {
             return true;
         }
 

@@ -6,6 +6,7 @@ use App\Models\EvaluationCriterion;
 use App\Models\Hackathon;
 use App\Models\HackathonChallenge;
 use App\Models\HackathonMember;
+use App\Models\HackathonResult;
 use App\Models\HackathonStage;
 use App\Models\Organization;
 use App\Models\User;
@@ -318,8 +319,66 @@ class HackathonService
     {
         $this->authorizeAdmin($hackathon, $actor);
 
-        $hackathon->update(['results_published' => true, 'status' => 'finished']);
-        AuditService::log('hackathon.publish_results', $hackathon, null, ['results_published' => true], $hackathon->organization_id, $hackathon->id);
+        DB::transaction(function () use ($hackathon) {
+            $evaluationService = app(EvaluationService::class);
+            $ranked = $evaluationService->calculateRankings($hackathon);
+            $now = now();
+
+            // Remove resultados anteriores deste hackathon para re-publicação limpa
+            HackathonResult::where('hackathon_id', $hackathon->id)->delete();
+
+            foreach ($ranked as $index => $entry) {
+                $placement = $index + 1;
+                $project = $entry['project'];
+                $group = $project->group;
+                $squadId = $project->squad_id ?? $group?->origin_squad_id;
+
+                $defaultAward = match ($placement) {
+                    1 => '1º Lugar',
+                    2 => '2º Lugar',
+                    3 => '3º Lugar',
+                    default => null,
+                };
+
+                HackathonResult::create([
+                    'hackathon_id' => $hackathon->id,
+                    'hackathon_group_id' => $project->hackathon_group_id,
+                    'squad_id' => $squadId,
+                    'project_id' => $project->id,
+                    'user_id' => $project->isIndividual() ? $project->user_id : null,
+                    'placement' => $placement,
+                    'final_score' => $entry['final_score'] ?? 0,
+                    'award_title' => $defaultAward,
+                    'is_podium' => $placement <= 3,
+                    'published_at' => $now,
+                ]);
+            }
+
+            $hackathon->update(['results_published' => true, 'status' => 'finished']);
+            AuditService::log('hackathon.publish_results', $hackathon, null, [
+                'results_published' => true,
+                'results_count' => count($ranked),
+            ], $hackathon->organization_id, $hackathon->id);
+        });
+    }
+
+    /**
+     * Permite ao organizador ajustar título de premiação ou destaque de pódio de um resultado.
+     */
+    public function updateResultAward(Hackathon $hackathon, HackathonResult $result, array $data, User $actor): HackathonResult
+    {
+        $this->authorizeAdmin($hackathon, $actor);
+
+        if ($result->hackathon_id !== $hackathon->id) {
+            throw new Exception('Resultado não pertence a este Hackathon.');
+        }
+
+        $result->update([
+            'award_title' => $data['award_title'] ?? $result->award_title,
+            'is_podium' => array_key_exists('is_podium', $data) ? (bool) $data['is_podium'] : $result->is_podium,
+        ]);
+
+        return $result->fresh();
     }
 
     private function authorizeAdmin(Hackathon $hackathon, User $actor): void

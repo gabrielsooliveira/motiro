@@ -205,6 +205,11 @@ class Hackathon extends Model
         return $this->hasMany(Evaluation::class, 'hackathon_id');
     }
 
+    public function results(): HasMany
+    {
+        return $this->hasMany(HackathonResult::class, 'hackathon_id')->orderBy('placement');
+    }
+
     public function conflictsOfInterest(): HasMany
     {
         return $this->hasMany(ConflictOfInterest::class, 'hackathon_id');

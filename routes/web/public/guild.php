@@ -15,6 +15,11 @@ Route::prefix('guilds')->name('guild.')->group(function () {
         Route::post('/{token}/decline', [ParticipantGuildController::class, 'declineInvitationByToken'])->name('decline');
     });
 
+    // Post do mini-blog público da guilda
+    Route::get('/{guild}/blog/{post}', [GuildController::class, 'showPost'])
+        ->where('guild', '^(?!invitations|convites).*')
+        ->name('blog.show');
+
     // Detalhes da guild pública (protegido contra colisões de parâmetros com palavras reservadas)
     Route::get('/{guild}', [GuildController::class, 'show'])->where('guild', '^(?!invitations|convites).*')->name('show');
 });

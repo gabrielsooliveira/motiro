@@ -60,23 +60,28 @@ class GuildController extends Controller
             'creator',
             'invitations.invitee',
             'invitations.inviter',
-            'registrations.hackathon',
-            'projects.hackathon',
+            'posts' => fn ($q) => $q->with('author')->latest(),
         ])->findOrFail($id);
 
         $this->authorizeMember($guild);
 
-        $userId = Auth::id();
+        $user = Auth::user();
+        $userId = $user->id;
 
         return Inertia::render('Participant/Dashboard/Guild/Show', [
             'team' => $guild,
             'guild' => $guild,
-            'isLeader' => $guild->isLeader(Auth::user()),
-            'isCreator' => $guild->isCreator(Auth::user()),
-            'canManage' => $guild->canManage(Auth::user()),
+            'isLeader' => $guild->isLeader($user),
+            'isCreator' => $guild->isCreator($user),
+            'isModerator' => $guild->isModerator($user),
+            'canManage' => $guild->canManage($user),
+            'canManageMembers' => $guild->canManageMembers($user),
+            'canPublishPosts' => $guild->canPublishPosts($user),
             'hasLeader' => !empty($guild->leader_id),
-            'canElectLeader' => $guild->isMember(Auth::user()),
+            'canElectLeader' => $guild->isMember($user),
             'currentUserId' => $userId,
+            'championsShowcase' => $this->guildService->getChampionsShowcase($guild),
+            'posts' => $guild->posts,
         ]);
     }
 
@@ -138,21 +143,71 @@ class GuildController extends Controller
     }
 
     /**
-     * Remove member from guild
+     * Remove member from guild (líder ou moderador)
      */
     public function removeMember(string $id, string $userId): RedirectResponse
     {
         $guild = Guild::findOrFail($id);
-        $this->authorizeLeaderOrCreator($guild);
+        $this->authorizeLeaderOrModerator($guild);
 
         $member = User::findOrFail($userId);
 
         try {
             $this->guildService->removeMember($guild, $member, Auth::user());
 
-            return redirect()->back()->with('success', "Membro {$member->name} removido da guild.");
+            return redirect()->back()->with('success', "Membro {$member->name} removido da guilda.");
         } catch (Exception $e) {
             return redirect()->back()->withErrors(['member' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Adiciona um participante cadastrado diretamente à guilda (líder ou moderador)
+     */
+    public function addMember(Request $request, string $id): RedirectResponse
+    {
+        $guild = Guild::findOrFail($id);
+        $this->authorizeLeaderOrModerator($guild);
+
+        $validated = $request->validate([
+            'email_or_username' => 'required|string|max:255',
+            'role' => 'nullable|in:member,moderator',
+        ]);
+
+        try {
+            $member = $this->guildService->addMember(
+                $guild,
+                Auth::user(),
+                $validated['email_or_username'],
+                $validated['role'] ?? 'member'
+            );
+
+            return redirect()->back()->with('success', "{$member->name} foi adicionado à guilda!");
+        } catch (Exception $e) {
+            return redirect()->back()->withErrors(['email_or_username' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Promove ou rebaixa um membro entre moderador e membro comum (apenas líder)
+     */
+    public function updateMemberRole(Request $request, string $id, string $userId): RedirectResponse
+    {
+        $guild = Guild::findOrFail($id);
+        $this->authorizeLeaderOrCreator($guild);
+
+        $validated = $request->validate([
+            'role' => 'required|in:moderator,member',
+        ]);
+
+        $member = User::findOrFail($userId);
+
+        try {
+            $this->guildService->updateMemberRole($guild, $member, $validated['role'], Auth::user());
+
+            return redirect()->back()->with('success', "Papel de {$member->name} atualizado com sucesso!");
+        } catch (Exception $e) {
+            return redirect()->back()->withErrors(['role' => $e->getMessage()]);
         }
     }
 
@@ -199,12 +254,12 @@ class GuildController extends Controller
     }
 
     /**
-     * Invite a user to join the guild
+     * Invite a user to join the guild (líder ou moderador)
      */
     public function invite(Request $request, string $id): RedirectResponse
     {
         $guild = Guild::findOrFail($id);
-        $this->authorizeLeaderOrMember($guild);
+        $this->authorizeLeaderOrModerator($guild);
 
         $request->validate([
             'email_or_username' => 'required|string',
@@ -498,7 +553,14 @@ class GuildController extends Controller
     private function authorizeLeaderOrCreator(Guild $guild): void
     {
         if (!$guild->canManage(Auth::user())) {
-            abort(403, 'Apenas o líder ou criador da guild pode executar esta ação.');
+            abort(403, 'Apenas o líder ou criador da guilda pode executar esta ação.');
+        }
+    }
+
+    private function authorizeLeaderOrModerator(Guild $guild): void
+    {
+        if (!$guild->canManageMembers(Auth::user())) {
+            abort(403, 'Apenas o líder ou moderadores da guilda podem executar esta ação.');
         }
     }
 

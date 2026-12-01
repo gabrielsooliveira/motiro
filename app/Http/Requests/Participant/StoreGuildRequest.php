@@ -15,10 +15,17 @@ class StoreGuildRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            'tagline' => ['nullable', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:2000'],
             'area_of_focus' => ['nullable', 'string', 'max:255'],
+            'institution' => ['nullable', 'string', 'max:255'],
+            'location' => ['nullable', 'string', 'max:255'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:2048'],
+            'banner' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:4096'],
             'logo' => ['nullable'],
+            'social_links' => ['nullable', 'array'],
+            'social_links.*' => ['nullable', 'string', 'max:500'],
+            'is_public' => ['nullable', 'boolean'],
             'invite_emails' => ['nullable', 'string', 'max:1000'],
             'set_as_leader' => ['nullable', 'boolean'],
             'leader_id' => ['nullable', 'uuid', 'exists:users,id'],

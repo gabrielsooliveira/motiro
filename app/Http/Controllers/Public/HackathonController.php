@@ -117,23 +117,23 @@ class HackathonController extends Controller
         $userRegistration = null;
 
         if ($user) {
-            $userTeams = $user->guilds()->with('members')->get();
+            $userTeams = $user->squads()->with('members')->get();
             $userRegistration = $hackathon->registrations()
                 ->where('user_id', $user->id)
                 ->where('status', '!=', 'cancelled')
                 ->first();
 
-            if ($userRegistration && $userRegistration->guild_id) {
-                $userRegisteredTeamId = $userRegistration->guild_id;
+            if ($userRegistration && ($userRegistration->squad_id || $userRegistration->guild_id)) {
+                $userRegisteredTeamId = $userRegistration->squad_id ?? $userRegistration->guild_id;
             }
         }
 
         $participantsCount = $hackathon->registrations()->where('status', 'approved')->count();
         $teamsCount = $hackathon->registrations()
-            ->whereNotNull('guild_id')
+            ->whereNotNull('hackathon_group_id')
             ->where('status', 'approved')
-            ->distinct('guild_id')
-            ->count('guild_id');
+            ->distinct('hackathon_group_id')
+            ->count('hackathon_group_id');
 
         return Inertia::render('Site/Hackathon/Show', [
             'hackathon' => $hackathon,

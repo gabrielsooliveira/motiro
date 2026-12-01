@@ -12,6 +12,7 @@ use App\Models\HackathonGroup;
 use App\Models\HackathonRegistration;
 use App\Models\HackathonStage;
 use App\Models\Organization;
+use App\Models\Squad;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Services\ContextService;
@@ -646,6 +647,7 @@ class HackathonController extends Controller
         $group = HackathonGroup::where('hackathon_id', $hackathon->id)
             ->where(function ($q) use ($validated) {
                 $q->where('id', $validated['team_id'])
+                  ->orWhere('origin_squad_id', $validated['team_id'])
                   ->orWhere('origin_guild_id', $validated['team_id']);
             })
             ->firstOrFail();
@@ -687,6 +689,7 @@ class HackathonController extends Controller
         $targetGroup = HackathonGroup::where('hackathon_id', $hackathon->id)
             ->where(function ($q) use ($validated) {
                 $q->where('id', $validated['target_team_id'])
+                  ->orWhere('origin_squad_id', $validated['target_team_id'])
                   ->orWhere('origin_guild_id', $validated['target_team_id']);
             })
             ->firstOrFail();
@@ -705,6 +708,20 @@ class HackathonController extends Controller
                     if ($oldGroup->leader_id === $registration->user_id) {
                         $nextLeader = $oldGroup->members()->first();
                         $oldGroup->update(['leader_id' => $nextLeader?->id]);
+                    }
+                }
+            }
+
+            if ($registration->squad_id) {
+                $oldSquad = Squad::find($registration->squad_id);
+                if ($oldSquad) {
+                    $oldSquad->members()->detach($registration->user_id);
+                    if ($oldSquad->leader_id === $registration->user_id) {
+                        $nextLeader = $oldSquad->members()->first();
+                        if ($nextLeader) {
+                            $oldSquad->update(['leader_id' => $nextLeader->id]);
+                            $oldSquad->members()->updateExistingPivot($nextLeader->id, ['role' => 'leader']);
+                        }
                     }
                 }
             }
@@ -751,6 +768,20 @@ class HackathonController extends Controller
                 }
             }
 
+            if ($registration->squad_id) {
+                $squad = Squad::find($registration->squad_id);
+                if ($squad) {
+                    $squad->members()->detach($registration->user_id);
+                    if ($squad->leader_id === $registration->user_id) {
+                        $nextLeader = $squad->members()->first();
+                        if ($nextLeader) {
+                            $squad->update(['leader_id' => $nextLeader->id]);
+                            $squad->members()->updateExistingPivot($nextLeader->id, ['role' => 'leader']);
+                        }
+                    }
+                }
+            }
+
             if ($registration->guild_id) {
                 $guild = Guild::find($registration->guild_id);
                 if ($guild) {
@@ -765,6 +796,7 @@ class HackathonController extends Controller
 
             $registration->update([
                 'hackathon_group_id' => null,
+                'squad_id' => null,
                 'guild_id' => null,
                 'team_id' => null,
                 'participation_type' => 'individual',
@@ -806,20 +838,19 @@ class HackathonController extends Controller
         DB::transaction(function () use ($hackathon, $validated) {
             $leader = User::findOrFail($validated['leader_id']);
 
-            $guild = Guild::create([
+            $squad = Squad::create([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']) . '-' . Str::random(6),
                 'description' => $validated['description'] ?? null,
-                'creator_id' => $leader->id,
+                'creator_id' => Auth::id() ?: $leader->id,
                 'leader_id' => $leader->id,
-                'status' => 'active',
-                'is_looking_for_members' => count($validated['member_registration_ids']) < ($hackathon->max_team_members ?: 5),
+                'created_by_organization' => true,
             ]);
 
             $group = HackathonGroup::create([
                 'hackathon_id' => $hackathon->id,
-                'origin_guild_id' => $guild->id,
-                'origin_team_id' => $guild->id,
+                'origin_squad_id' => $squad->id,
+                'origin_team_id' => $squad->id,
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']) . '-' . substr($hackathon->id, 0, 8) . '-' . Str::random(4),
                 'description' => $validated['description'] ?? null,
@@ -839,21 +870,21 @@ class HackathonController extends Controller
                         'id' => (string) Str::uuid(),
                         'role' => $role,
                         'joined_at' => now(),
-                    ]
+                    ],
                 ]);
 
-                $guild->members()->syncWithoutDetaching([
+                $squad->members()->syncWithoutDetaching([
                     $reg->user_id => [
                         'id' => (string) Str::uuid(),
                         'role' => $role,
                         'joined_at' => now(),
-                    ]
+                    ],
                 ]);
 
                 $reg->update([
                     'hackathon_group_id' => $group->id,
-                    'guild_id' => $guild->id,
-                    'team_id' => $guild->id,
+                    'squad_id' => $squad->id,
+                    'team_id' => $squad->id,
                     'participation_type' => 'team',
                     'is_eligible' => true,
                     'notes' => null,
@@ -862,6 +893,7 @@ class HackathonController extends Controller
 
             AuditService::log('hackathon.team_created_by_org', $hackathon, null, [
                 'group_id' => $group->id,
+                'squad_id' => $squad->id,
                 'name' => $group->name,
                 'leader_id' => $leader->id,
                 'members_count' => $registrations->count(),
@@ -886,6 +918,7 @@ class HackathonController extends Controller
         $group = HackathonGroup::where('hackathon_id', $hackathon->id)
             ->where(function ($q) use ($teamId) {
                 $q->where('id', $teamId)
+                  ->orWhere('origin_squad_id', $teamId)
                   ->orWhere('origin_guild_id', $teamId);
             })
             ->firstOrFail();
@@ -895,10 +928,26 @@ class HackathonController extends Controller
         }
 
         DB::transaction(function () use ($group, $validated, $hackathon) {
+            $oldLeaderId = $group->leader_id;
             $group->update(['leader_id' => $validated['leader_id']]);
 
-            // Atualiza role no pivô do grupo
+            if ($oldLeaderId && $group->members()->where('users.id', $oldLeaderId)->exists()) {
+                $group->members()->updateExistingPivot($oldLeaderId, ['role' => 'member']);
+            }
             $group->members()->updateExistingPivot($validated['leader_id'], ['role' => 'leader']);
+
+            if ($group->origin_squad_id) {
+                $squad = Squad::find($group->origin_squad_id);
+                if ($squad) {
+                    if ($oldLeaderId && $squad->members()->where('users.id', $oldLeaderId)->exists()) {
+                        $squad->members()->updateExistingPivot($oldLeaderId, ['role' => 'member']);
+                    }
+                    $squad->update(['leader_id' => $validated['leader_id']]);
+                    if ($squad->members()->where('users.id', $validated['leader_id'])->exists()) {
+                        $squad->members()->updateExistingPivot($validated['leader_id'], ['role' => 'leader']);
+                    }
+                }
+            }
 
             if ($group->origin_guild_id) {
                 $guild = Guild::find($group->origin_guild_id);
@@ -1013,19 +1062,18 @@ class HackathonController extends Controller
                 $teamNumber = $hackathon->groups()->count() + $teamsCreatedCount + 1;
                 $teamName = "Squad " . $teamNumber;
 
-                $guild = Guild::create([
+                $squad = Squad::create([
                     'name' => $teamName,
                     'slug' => Str::slug($teamName) . '-' . Str::random(6),
-                    'creator_id' => $leaderUser->id,
+                    'creator_id' => Auth::id() ?: $leaderUser->id,
                     'leader_id' => $leaderUser->id,
-                    'status' => 'active',
-                    'is_looking_for_members' => count($slice) < $maxMembers,
+                    'created_by_organization' => true,
                 ]);
 
                 $group = HackathonGroup::create([
                     'hackathon_id' => $hackathon->id,
-                    'origin_guild_id' => $guild->id,
-                    'origin_team_id' => $guild->id,
+                    'origin_squad_id' => $squad->id,
+                    'origin_team_id' => $squad->id,
                     'name' => $teamName,
                     'slug' => Str::slug($teamName) . '-' . substr($hackathon->id, 0, 8) . '-' . Str::random(4),
                     'leader_id' => $leaderUser->id,
@@ -1041,21 +1089,21 @@ class HackathonController extends Controller
                             'id' => (string) Str::uuid(),
                             'role' => $role,
                             'joined_at' => now(),
-                        ]
+                        ],
                     ]);
 
-                    $guild->members()->syncWithoutDetaching([
+                    $squad->members()->syncWithoutDetaching([
                         $reg->user_id => [
                             'id' => (string) Str::uuid(),
                             'role' => $role,
                             'joined_at' => now(),
-                        ]
+                        ],
                     ]);
 
                     $reg->update([
                         'hackathon_group_id' => $group->id,
-                        'guild_id' => $guild->id,
-                        'team_id' => $guild->id,
+                        'squad_id' => $squad->id,
+                        'team_id' => $squad->id,
                         'participation_type' => 'team',
                         'is_eligible' => true,
                         'notes' => null,
@@ -1115,6 +1163,19 @@ class HackathonController extends Controller
             $group->update(['leader_id' => $registration->user_id]);
         }
 
+        if ($group->origin_squad_id) {
+            $squad = Squad::find($group->origin_squad_id);
+            if ($squad) {
+                $squad->members()->syncWithoutDetaching([
+                    $registration->user_id => [
+                        'id' => (string) Str::uuid(),
+                        'role' => 'member',
+                        'joined_at' => now(),
+                    ],
+                ]);
+            }
+        }
+
         if ($group->origin_guild_id) {
             $guild = Guild::find($group->origin_guild_id);
             if ($guild) {
@@ -1133,8 +1194,9 @@ class HackathonController extends Controller
 
         $registration->update([
             'hackathon_group_id' => $group->id,
+            'squad_id' => $group->origin_squad_id,
             'guild_id' => $group->origin_guild_id,
-            'team_id' => $group->origin_guild_id,
+            'team_id' => $group->origin_squad_id ?? $group->origin_guild_id,
             'participation_type' => 'team',
             'is_eligible' => true,
             'notes' => null,

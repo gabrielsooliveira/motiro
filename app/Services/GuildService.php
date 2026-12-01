@@ -6,6 +6,7 @@ use App\Mail\GuildInvitationMail;
 use App\Models\Guild;
 use App\Models\GuildInvitation;
 use App\Models\GuildMember;
+use App\Models\HackathonResult;
 use App\Models\User;
 use Exception;
 use Illuminate\Http\UploadedFile;
@@ -32,6 +33,13 @@ class GuildService
             $logoPath = $data['logo'];
         }
 
+        $bannerPath = null;
+        if (isset($data['banner']) && $data['banner'] instanceof UploadedFile) {
+            $bannerPath = $data['banner']->store('guilds/banners', 'public');
+        } elseif (!empty($data['banner']) && is_string($data['banner'])) {
+            $bannerPath = $data['banner'];
+        }
+
         $technologies = isset($data['technologies'])
             ? (is_array($data['technologies']) ? $data['technologies'] : json_decode($data['technologies'], true))
             : [];
@@ -40,20 +48,30 @@ class GuildService
             ? (is_array($data['links']) ? $data['links'] : json_decode($data['links'], true))
             : [];
 
+        $socialLinks = isset($data['social_links'])
+            ? (is_array($data['social_links']) ? $data['social_links'] : json_decode($data['social_links'], true))
+            : [];
+
         $leaderId = !empty($data['leader_id']) ? $data['leader_id'] : $creator->id;
 
-        return DB::transaction(function () use ($creator, $data, $name, $slug, $logoPath, $technologies, $links, $leaderId) {
+        return DB::transaction(function () use ($creator, $data, $name, $slug, $logoPath, $bannerPath, $technologies, $links, $socialLinks, $leaderId) {
             $guild = Guild::create([
                 'creator_id' => $creator->id,
                 'leader_id' => $leaderId,
                 'name' => $name,
                 'slug' => $slug,
+                'tagline' => $data['tagline'] ?? null,
                 'description' => $data['description'] ?? null,
                 'logo' => $logoPath,
+                'banner' => $bannerPath,
                 'area_of_focus' => $data['area_of_focus'] ?? null,
+                'institution' => $data['institution'] ?? null,
+                'location' => $data['location'] ?? null,
                 'technologies' => $technologies,
                 'links' => $links,
+                'social_links' => $socialLinks,
                 'is_looking_for_members' => $data['is_looking_for_members'] ?? true,
+                'is_public' => $data['is_public'] ?? true,
             ]);
 
             // Vincula o criador como membro
@@ -113,12 +131,24 @@ class GuildService
             $updateData['slug'] = $this->generateUniqueSlug($updateData['name'], $guild->id);
         }
 
+        if (array_key_exists('tagline', $data)) {
+            $updateData['tagline'] = $data['tagline'];
+        }
+
         if (array_key_exists('description', $data)) {
             $updateData['description'] = $data['description'];
         }
 
         if (array_key_exists('area_of_focus', $data)) {
             $updateData['area_of_focus'] = $data['area_of_focus'];
+        }
+
+        if (array_key_exists('institution', $data)) {
+            $updateData['institution'] = $data['institution'];
+        }
+
+        if (array_key_exists('location', $data)) {
+            $updateData['location'] = $data['location'];
         }
 
         if (isset($data['technologies'])) {
@@ -133,8 +163,27 @@ class GuildService
                 : json_decode($data['links'], true);
         }
 
+        if (array_key_exists('social_links', $data)) {
+            $updateData['social_links'] = is_array($data['social_links'])
+                ? $data['social_links']
+                : (json_decode((string) $data['social_links'], true) ?: []);
+        }
+
         if (array_key_exists('is_looking_for_members', $data)) {
             $updateData['is_looking_for_members'] = (bool) $data['is_looking_for_members'];
+        }
+
+        if (array_key_exists('is_public', $data)) {
+            $updateData['is_public'] = (bool) $data['is_public'];
+        }
+
+        if (isset($data['banner']) && $data['banner'] instanceof UploadedFile) {
+            if ($guild->banner) {
+                Storage::disk('public')->delete($guild->banner);
+            }
+            $updateData['banner'] = $data['banner']->store('guilds/banners', 'public');
+        } elseif (isset($data['banner']) && is_string($data['banner'])) {
+            $updateData['banner'] = $data['banner'];
         }
 
         // Remoção da imagem atual
@@ -183,14 +232,18 @@ class GuildService
     }
 
     /**
-     * Remove um membro da guild (ação de líder/criador).
+     * Remove um membro da guilda (líder ou moderador).
      */
     public function removeMember(Guild $guild, User $member, User $actor): void
     {
-        $this->authorizeLeaderOrCreator($guild, $actor);
+        $this->authorizeLeaderOrModerator($guild, $actor);
 
         if ($member->id === $guild->leader_id) {
-            throw new Exception('O líder da guild não pode ser removido. Transfira a liderança primeiro.');
+            throw new Exception('O líder da guilda não pode ser removido. Transfira a liderança primeiro.');
+        }
+
+        if ($guild->isModerator($member) && !$guild->canManage($actor)) {
+            throw new Exception('Apenas o líder da guilda pode remover um moderador.');
         }
 
         DB::transaction(function () use ($guild, $member) {
@@ -199,12 +252,212 @@ class GuildService
             NotificationService::notify(
                 $member,
                 'guild_member_removed',
-                'Removido da Guild',
-                "Você foi removido da guild '{$guild->name}'."
+                'Removido da Guilda',
+                "Você foi removido da guilda '{$guild->name}'."
             );
 
             AuditService::log('guild.member_removed', $guild, null, ['user_id' => $member->id]);
         });
+    }
+
+    /**
+     * Adiciona diretamente um usuário cadastrado à guilda (ação exclusiva de líder ou moderadores).
+     */
+    public function addMember(Guild $guild, User $actor, string $emailOrUsername, string $role = 'member'): User
+    {
+        $this->authorizeLeaderOrModerator($guild, $actor);
+
+        $target = trim($emailOrUsername);
+        $user = User::where('email', strtolower($target))
+            ->orWhere('username', $target)
+            ->orWhere('id', $target)
+            ->first();
+
+        if (!$user) {
+            throw new Exception("Usuário '{$target}' não encontrado na plataforma.");
+        }
+
+        if ($guild->isMember($user)) {
+            throw new Exception('Este usuário já é membro da guilda.');
+        }
+
+        $assignedRole = ($role === 'moderator' && $guild->canManage($actor)) ? 'moderator' : 'member';
+
+        DB::transaction(function () use ($guild, $user, $assignedRole, $actor) {
+            $guild->members()->attach($user->id, [
+                'id' => (string) Str::uuid(),
+                'role' => $assignedRole,
+                'joined_at' => now(),
+            ]);
+
+            GuildInvitation::where('guild_id', $guild->id)
+                ->where(function ($q) use ($user) {
+                    $q->where('invitee_id', $user->id)
+                        ->orWhere('email', $user->email);
+                })
+                ->where('status', 'pending')
+                ->update(['status' => 'accepted']);
+
+            NotificationService::notify(
+                $user,
+                'guild_member_added',
+                'Adicionado à Guilda',
+                "{$actor->name} adicionou você à guilda '{$guild->name}'."
+            );
+
+            AuditService::log('guild.member_added', $guild, null, [
+                'user_id' => $user->id,
+                'role' => $assignedRole,
+                'added_by' => $actor->id,
+            ]);
+        });
+
+        return $user;
+    }
+
+    /**
+     * Promove ou rebaixa um membro entre 'moderator' e 'member' (exclusivo do líder).
+     */
+    public function updateMemberRole(Guild $guild, User $member, string $role, User $actor): void
+    {
+        $this->authorizeLeaderOrCreator($guild, $actor);
+
+        if (!in_array($role, ['moderator', 'member'], true)) {
+            throw new Exception('Papel inválido. Utilize moderator ou member.');
+        }
+
+        if ($member->id === $guild->leader_id) {
+            throw new Exception('Não é possível alterar o papel do líder diretamente. Utilize a transferência de liderança.');
+        }
+
+        if (!$guild->isMember($member)) {
+            throw new Exception('O usuário informado não é membro desta guilda.');
+        }
+
+        $guild->members()->updateExistingPivot($member->id, ['role' => $role]);
+
+        NotificationService::notify(
+            $member,
+            'guild_role_updated',
+            'Papel atualizado na Guilda',
+            $role === 'moderator'
+                ? "Você agora é moderador da guilda '{$guild->name}'."
+                : "Seu papel na guilda '{$guild->name}' foi alterado para membro."
+        );
+
+        AuditService::log('guild.member_role_updated', $guild, null, [
+            'user_id' => $member->id,
+            'role' => $role,
+        ]);
+    }
+
+    /**
+     * Vitrine / Galeria Automática dos Campeões da Guilda:
+     * Agrega conquistas e colocações de pódio obtidas pelos membros da guilda em hackathons.
+     */
+    public function getChampionsShowcase(Guild $guild): array
+    {
+        $memberIds = $guild->members()->pluck('users.id')->all();
+
+        if (empty($memberIds)) {
+            return [
+                'stats' => [
+                    'total_trophies' => 0,
+                    'first_places' => 0,
+                    'second_places' => 0,
+                    'third_places' => 0,
+                    'champions_count' => 0,
+                ],
+                'achievements' => [],
+            ];
+        }
+
+        $results = HackathonResult::with([
+            'hackathon.organization',
+            'project',
+            'squad',
+            'group.members',
+            'user',
+        ])
+            ->where(function ($q) {
+                $q->where('is_podium', true)->orWhere('placement', '<=', 3);
+            })
+            ->where(function ($q) use ($memberIds) {
+                $q->whereIn('user_id', $memberIds)
+                    ->orWhereHas('group.members', fn ($sub) => $sub->whereIn('users.id', $memberIds));
+            })
+            ->orderBy('placement')
+            ->latest('published_at')
+            ->get();
+
+        $championIds = [];
+
+        $achievements = $results->map(function (HackathonResult $result) use ($memberIds, &$championIds) {
+            $guildWinners = collect();
+
+            if ($result->group) {
+                $guildWinners = $result->group->members
+                    ->whereIn('id', $memberIds)
+                    ->map(function ($m) use (&$championIds) {
+                        $championIds[$m->id] = true;
+                        return [
+                            'id' => $m->id,
+                            'name' => $m->name,
+                            'username' => $m->username,
+                        ];
+                    })
+                    ->values();
+            } elseif ($result->user && in_array($result->user_id, $memberIds, true)) {
+                $championIds[$result->user_id] = true;
+                $guildWinners = collect([[
+                    'id' => $result->user->id,
+                    'name' => $result->user->name,
+                    'username' => $result->user->username,
+                ]]);
+            }
+
+            return [
+                'id' => $result->id,
+                'placement' => $result->placement,
+                'award_title' => $result->award_title ?: "{$result->placement}º Lugar",
+                'final_score' => $result->final_score,
+                'published_at' => $result->published_at,
+                'hackathon' => $result->hackathon ? [
+                    'id' => $result->hackathon->id,
+                    'title' => $result->hackathon->title,
+                    'slug' => $result->hackathon->slug,
+                    'organization_name' => $result->hackathon->organization?->name,
+                ] : null,
+                'project' => $result->project ? [
+                    'id' => $result->project->id,
+                    'title' => $result->project->title,
+                    'short_description' => $result->project->short_description,
+                    'github_repository_url' => $result->project->github_repository_url,
+                    'demo_url' => $result->project->demo_url,
+                ] : null,
+                'squad' => $result->squad ? [
+                    'id' => $result->squad->id,
+                    'name' => $result->squad->name,
+                    'slug' => $result->squad->slug,
+                ] : ($result->group ? [
+                    'id' => null,
+                    'name' => $result->group->name,
+                    'slug' => null,
+                ] : null),
+                'guild_members' => $guildWinners,
+            ];
+        })->values()->all();
+
+        return [
+            'stats' => [
+                'total_trophies' => count($achievements),
+                'first_places' => $results->where('placement', 1)->count(),
+                'second_places' => $results->where('placement', 2)->count(),
+                'third_places' => $results->where('placement', 3)->count(),
+                'champions_count' => count($championIds),
+            ],
+            'achievements' => $achievements,
+        ];
     }
 
     /**
@@ -284,6 +537,8 @@ class GuildService
      */
     public function inviteMember(Guild $guild, User $inviter, string $emailOrUsername): GuildInvitation
     {
+        $this->authorizeLeaderOrModerator($guild, $inviter);
+
         $cleanTarget = trim($emailOrUsername);
         $invitee = null;
         $email = null;
@@ -602,7 +857,7 @@ class GuildService
     public function acceptRequest(GuildInvitation $request, User $actor): Guild
     {
         $guild = $request->guild ?? $request->team;
-        $this->authorizeLeaderOrCreator($guild, $actor);
+        $this->authorizeLeaderOrModerator($guild, $actor);
 
         if ($request->status !== 'pending' || $request->type !== 'request') {
             throw new Exception('Esta solicitação já foi respondida ou não está mais pendente.');
@@ -640,7 +895,7 @@ class GuildService
     public function declineRequest(GuildInvitation $request, User $actor): void
     {
         $guild = $request->guild ?? $request->team;
-        $this->authorizeLeaderOrCreator($guild, $actor);
+        $this->authorizeLeaderOrModerator($guild, $actor);
 
         $request->update(['status' => 'declined']);
 
@@ -660,7 +915,17 @@ class GuildService
     private function authorizeLeaderOrCreator(Guild $guild, User $actor): void
     {
         if (!$guild->canManage($actor)) {
-            throw new Exception('Apenas o líder ou criador da guild pode executar esta ação.');
+            throw new Exception('Apenas o líder ou criador da guilda pode executar esta ação.');
+        }
+    }
+
+    /**
+     * Auxiliar de verificação de permissão de líder ou moderador.
+     */
+    private function authorizeLeaderOrModerator(Guild $guild, User $actor): void
+    {
+        if (!$guild->canManageMembers($actor)) {
+            throw new Exception('Apenas o líder ou moderadores da guilda podem executar esta ação.');
         }
     }
 

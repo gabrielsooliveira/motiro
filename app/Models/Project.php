@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Project extends Model
@@ -17,6 +18,8 @@ class Project extends Model
     protected $fillable = [
         'hackathon_id',
         'hackathon_group_id',
+        'squad_id',
+        'guild_id',
         'team_id',
         'user_id',
         'title',
@@ -54,9 +57,19 @@ class Project extends Model
         return $this->belongsTo(Hackathon::class, 'hackathon_id');
     }
 
+    public function squad(): BelongsTo
+    {
+        return $this->belongsTo(Squad::class, 'squad_id');
+    }
+
     public function guild(): BelongsTo
     {
         return $this->belongsTo(Guild::class, 'guild_id');
+    }
+
+    public function result(): HasOne
+    {
+        return $this->hasOne(HackathonResult::class, 'project_id');
     }
 
     public function team(): BelongsTo

@@ -23,17 +23,24 @@ class Guild extends Model
         'creator_id',
         'name',
         'slug',
+        'tagline',
         'description',
         'logo',
+        'banner',
         'technologies',
         'area_of_focus',
+        'institution',
+        'location',
         'leader_id',
         'links',
+        'social_links',
         'is_looking_for_members',
+        'is_public',
     ];
 
     protected $appends = [
         'image_url',
+        'banner_url',
     ];
 
     protected function casts(): array
@@ -41,7 +48,9 @@ class Guild extends Model
         return [
             'technologies' => 'array',
             'links' => 'array',
+            'social_links' => 'array',
             'is_looking_for_members' => 'boolean',
+            'is_public' => 'boolean',
         ];
     }
 
@@ -70,9 +79,36 @@ class Guild extends Model
         return $this->leader_id === $user->id;
     }
 
+    public function isModerator(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ($this->relationLoaded('members')) {
+            $member = $this->members->firstWhere('id', $user->id);
+            return $member && ($member->pivot?->role === 'moderator');
+        }
+
+        return $this->members()
+            ->where('users.id', $user->id)
+            ->wherePivot('role', 'moderator')
+            ->exists();
+    }
+
     public function canManage(?User $user): bool
     {
         return $this->isCreator($user) || $this->isLeader($user);
+    }
+
+    public function canManageMembers(?User $user): bool
+    {
+        return $this->isLeader($user) || $this->isModerator($user) || $this->isCreator($user);
+    }
+
+    public function canPublishPosts(?User $user): bool
+    {
+        return $this->canManageMembers($user);
     }
 
     public function isMember(?User $user): bool
@@ -87,6 +123,26 @@ class Guild extends Model
     public function getImageUrlAttribute(): ?string
     {
         return $this->logo;
+    }
+
+    public function getBannerUrlAttribute(): ?string
+    {
+        return $this->banner;
+    }
+
+    public function moderators(): BelongsToMany
+    {
+        return $this->members()->wherePivot('role', 'moderator');
+    }
+
+    public function posts(): HasMany
+    {
+        return $this->hasMany(GuildPost::class, 'guild_id');
+    }
+
+    public function publishedPosts(): HasMany
+    {
+        return $this->posts()->published()->latest('published_at');
     }
 
     public function members(): BelongsToMany

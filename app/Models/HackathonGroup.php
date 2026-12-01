@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class HackathonGroup extends Model
 {
@@ -21,6 +22,7 @@ class HackathonGroup extends Model
         'description',
         'technologies',
         'leader_id',
+        'origin_squad_id',
         'origin_guild_id',
         'origin_team_id',
         'status',
@@ -28,13 +30,12 @@ class HackathonGroup extends Model
 
     public function setOriginTeamIdAttribute($value)
     {
-        $this->attributes['origin_guild_id'] = $value;
         $this->attributes['origin_team_id'] = $value;
     }
 
     public function getOriginTeamIdAttribute()
     {
-        return $this->attributes['origin_guild_id'] ?? $this->attributes['origin_team_id'] ?? null;
+        return $this->attributes['origin_squad_id'] ?? $this->attributes['origin_guild_id'] ?? $this->attributes['origin_team_id'] ?? null;
     }
 
     protected function casts(): array
@@ -63,6 +64,11 @@ class HackathonGroup extends Model
         return $this->belongsTo(User::class, 'leader_id');
     }
 
+    public function originSquad(): BelongsTo
+    {
+        return $this->belongsTo(Squad::class, 'origin_squad_id');
+    }
+
     public function originGuild(): BelongsTo
     {
         return $this->belongsTo(Guild::class, 'origin_guild_id');
@@ -70,7 +76,12 @@ class HackathonGroup extends Model
 
     public function originTeam(): BelongsTo
     {
-        return $this->originGuild();
+        return $this->originSquad();
+    }
+
+    public function result(): HasOne
+    {
+        return $this->hasOne(HackathonResult::class, 'hackathon_group_id');
     }
 
     public function members(): BelongsToMany

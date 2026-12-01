@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Guild;
 use App\Models\Hackathon;
 use App\Models\HackathonRegistration;
+use App\Models\Squad;
 use App\Services\ContextService;
 use App\Services\RegistrationService;
 use Exception;
@@ -39,14 +40,15 @@ class RegistrationController extends Controller
             'hackathon_id' => 'required|uuid|exists:hackathons,id',
             'participation_type' => 'nullable|in:individual,team',
             'type' => 'nullable|in:individual,team',
-            'team_id' => 'nullable|uuid|exists:guilds,id',
-            'guild_id' => 'nullable|uuid|exists:guilds,id',
+            'squad_id' => 'nullable|uuid',
+            'team_id' => 'nullable|uuid',
+            'guild_id' => 'nullable|uuid',
             'custom_answers' => 'nullable|array',
             'submitted_documents' => 'nullable|array',
         ]);
 
         $hackathon = Hackathon::findOrFail($validated['hackathon_id']);
-        $teamId = $validated['team_id'] ?? $validated['guild_id'] ?? null;
+        $teamId = $validated['squad_id'] ?? $validated['team_id'] ?? $validated['guild_id'] ?? null;
         $participationType = $validated['participation_type'] ?? $validated['type'] ?? null;
 
         if (!$participationType) {
@@ -64,22 +66,23 @@ class RegistrationController extends Controller
 
                 if (empty($teamId)) {
                     return redirect()->back()->withErrors([
-                        'registration' => 'Selecione uma equipe para realizar a inscrição por equipe.',
-                        'team_id' => 'Selecione uma equipe para realizar a inscrição por equipe.',
-                    ])->with('error', 'Selecione uma equipe para realizar a inscrição por equipe.');
+                        'registration' => 'Selecione um squad para realizar a inscrição por equipe.',
+                        'team_id' => 'Selecione um squad para realizar a inscrição por equipe.',
+                    ])->with('error', 'Selecione um squad para realizar a inscrição por equipe.');
                 }
 
-                $guild = Guild::with('members')->findOrFail($teamId);
+                $team = Squad::with('members')->find($teamId)
+                    ?? Guild::with('members')->findOrFail($teamId);
 
                 $this->registrationService->registerTeam(
                     $hackathon,
-                    $guild,
+                    $team,
                     $user,
                     $validated['custom_answers'] ?? [],
                     $validated['submitted_documents'] ?? []
                 );
 
-                return redirect()->back()->with('success', "Inscrição da equipe '{$guild->name}' realizada com sucesso!");
+                return redirect()->back()->with('success', "Inscrição do squad '{$team->name}' realizada com sucesso!");
             }
 
             // Inscrição individual
@@ -162,6 +165,7 @@ class RegistrationController extends Controller
 
         $registrations = HackathonRegistration::with([
             'hackathon.organization',
+            'squad.members',
             'guild.members',
             'group.members',
             'approver',

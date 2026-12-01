@@ -27,12 +27,23 @@ import SidebarBase from "@/js/Components/Sidebar/SidebarBase.vue";
                         <li class="nav-item">
                             <Link
                                 class="nav-link-custom"
+                                :href="route('participant.squads.index')"
+                                :class="{ active: $page.url.startsWith('/participant/squads') }"
+                                @click="closeMenu"
+                            >
+                                <font-awesome-icon :icon="['fas', 'people-group']" class="nav-icon" />
+                                <span>Squads</span>
+                            </Link>
+                        </li>
+                        <li class="nav-item">
+                            <Link
+                                class="nav-link-custom"
                                 :href="route('participant.guilds.index')"
                                 :class="{ active: $page.url.startsWith('/participant/guilds') }"
                                 @click="closeMenu"
                             >
                                 <font-awesome-icon :icon="['fas', 'shield-halved']" class="nav-icon" />
-                                <span>Guilds</span>
+                                <span>Guildas</span>
                             </Link>
                         </li>
                         <li class="nav-item">

@@ -1,9 +1,10 @@
 <?php
 
 use App\Http\Controllers\Participant\GuildController;
+use App\Http\Controllers\Participant\GuildPostController;
 use Illuminate\Support\Facades\Route;
 
-// Rotas do participante para gerenciamento de suas Guilds
+// Rotas do participante para gerenciamento de suas Guildas (Comunidades)
 Route::middleware(['auth', 'participant.context'])->prefix('participant/guilds')->name('participant.guilds.')->group(function () {
     Route::get('/', [GuildController::class, 'index'])->name('index');
     Route::post('/', [GuildController::class, 'store'])->name('store');
@@ -13,9 +14,16 @@ Route::middleware(['auth', 'participant.context'])->prefix('participant/guilds')
     Route::delete('/{id}', [GuildController::class, 'destroy'])->name('destroy');
     Route::delete('/{id}/leave', [GuildController::class, 'leave'])->name('leave');
 
-    // Membros e liderança
+    // Membros, moderadores e liderança
+    Route::post('/{id}/members/add', [GuildController::class, 'addMember'])->name('members.add');
+    Route::patch('/{id}/members/{userId}/role', [GuildController::class, 'updateMemberRole'])->name('members.role');
     Route::delete('/{id}/members/{userId}', [GuildController::class, 'removeMember'])->name('members.remove');
     Route::post('/{id}/elect-leader', [GuildController::class, 'electLeader'])->name('electLeader');
+
+    // Mini-blog da Guilda (divulgação e eventos)
+    Route::post('/{id}/posts', [GuildPostController::class, 'store'])->name('posts.store');
+    Route::put('/{id}/posts/{postId}', [GuildPostController::class, 'update'])->name('posts.update');
+    Route::delete('/{id}/posts/{postId}', [GuildPostController::class, 'destroy'])->name('posts.destroy');
 
     // Convites e solicitações diretas no painel
     Route::post('/{id}/invite', [GuildController::class, 'invite'])->name('invite');

@@ -204,12 +204,12 @@ function submitRegistration() {
 
             <div v-if="registrationForm.participation_type === 'team'" class="mb-3">
                 <label class="form-label fw-semibold text-dark" for="teamSelector">
-                    Selecione a sua equipe
+                    Selecione o seu squad
                 </label>
 
                 <div v-if="userTeams && userTeams.length > 0">
                     <select id="teamSelector" v-model="registrationForm.team_id" class="form-select" required>
-                        <option value="" disabled>Escolha uma equipe...</option>
+                        <option value="" disabled>Escolha um squad...</option>
                         <option v-for="team in userTeams" :key="team.id" :value="team.id">
                             {{ team.name }} ({{ team.members ? team.members.length : 1 }} integrante(s))
                         </option>
@@ -219,8 +219,8 @@ function submitRegistration() {
                         <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-1" />
                         {{ teamValidationError }}
                         <div v-if="selectedTeamObj" class="mt-1">
-                            <Link :href="route('participant.guilds.show', selectedTeamObj.id)" class="fw-bold text-decoration-none">
-                                Gerenciar Integrantes da Equipe &rarr;
+                            <Link :href="route('participant.squads.show', selectedTeamObj.id)" class="fw-bold text-decoration-none">
+                                Gerenciar Integrantes do Squad &rarr;
                             </Link>
                         </div>
                     </div>
@@ -228,13 +228,13 @@ function submitRegistration() {
 
                 <div v-else class="alert alert-warning small mb-0">
                     <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-1" />
-                    Você ainda não possui equipes cadastradas.
+                    Você ainda não possui squads cadastrados.
                     <span class="d-block mt-1">
-                        Crie uma equipe antes de realizar a inscrição por equipe.
+                        Crie um squad antes de realizar a inscrição em equipe.
                     </span>
                     <div class="mt-2">
-                        <Link :href="route('participant.guilds.index')" class="btn btn-sm btn-outline-primary">
-                            Criar Nova Equipe
+                        <Link :href="route('participant.squads.index')" class="btn btn-sm btn-outline-primary">
+                            Criar Novo Squad
                         </Link>
                     </div>
                 </div>

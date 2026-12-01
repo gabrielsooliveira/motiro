@@ -695,33 +695,33 @@ const getStatusBadge = (status) => {
 
                 <div v-if="registrationForm.participation_type === 'team'" class="mb-3">
                     <template v-if="userTeams.length > 0">
-                        <label class="form-label fw-semibold">Selecione sua Equipe *</label>
+                        <label class="form-label fw-semibold">Selecione seu Squad *</label>
                         <select v-model="registrationForm.team_id" class="form-select" required>
-                            <option value="" disabled>Selecione uma equipe...</option>
+                            <option value="" disabled>Selecione um squad...</option>
                             <option v-for="team in userTeams" :key="team.id" :value="team.id">
                                 {{ team.name }} ({{ team.members ? team.members.length : 1 }} integrante(s))
                             </option>
                         </select>
                         <small class="text-muted d-block mt-1">
-                            A equipe deve cumprir entre {{ hackathon.min_team_members }} e {{ hackathon.max_team_members }} integrantes.
+                            O squad deve cumprir entre {{ hackathon.min_team_members }} e {{ hackathon.max_team_members }} integrantes.
                         </small>
 
                         <div v-if="teamValidationError" class="alert alert-warning py-2 px-3 small mt-2 mb-0">
                             <font-awesome-icon :icon="['fas', 'triangle-exclamation']" class="me-1" />
                             {{ teamValidationError }}
                             <div v-if="selectedTeamObj" class="mt-1">
-                                <Link :href="route('participant.guilds.show', selectedTeamObj.id)" class="fw-bold text-decoration-none">
-                                    Gerenciar Integrantes da Equipe &rarr;
+                                <Link :href="route('participant.squads.show', selectedTeamObj.id)" class="fw-bold text-decoration-none">
+                                    Gerenciar Integrantes do Squad &rarr;
                                 </Link>
                             </div>
                         </div>
                     </template>
                     <template v-else>
                         <div class="alert alert-warning py-2 small mb-2">
-                            Você ainda não integra nenhuma equipe. Você pode criar uma equipe agora ou inscrever-se individualmente para aguardar alocação.
+                            Você ainda não integra nenhum squad. Você pode criar um squad agora ou inscrever-se individualmente para aguardar alocação.
                         </div>
-                        <Link :href="route('participant.guilds.index')" class="btn btn-sm btn-outline-primary w-100 mb-2">
-                            Criar Nova Equipe no Dashboard
+                        <Link :href="route('participant.squads.index')" class="btn btn-sm btn-outline-primary w-100 mb-2">
+                            Criar Novo Squad no Dashboard
                         </Link>
                         <button
                             v-if="allowsIndividual"

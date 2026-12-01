@@ -1,7 +1,6 @@
 <script setup>
 import { Head, Link, usePage, router } from "@inertiajs/vue3";
 import { ref, computed } from "vue";
-import DashboardHeader from "@/js/Components/Header/DashboardHeader.vue";
 import GuildsList from "@/js/Pages/Participant/Dashboard/Guild/Partials/GuildsList.vue";
 import GuildInvites from "@/js/Pages/Participant/Dashboard/Guild/Partials/GuildInvites.vue";
 import GuildMembers from "@/js/Pages/Participant/Dashboard/Guild/Partials/GuildMembers.vue";
@@ -27,36 +26,23 @@ const props = defineProps({
 });
 
 const page = usePage();
-const currentUser = computed(() => props.user || page.props.user);
+const currentUser = computed(() =>
+    props.user && Object.keys(props.user).length > 0
+        ? props.user
+        : (page.props.auth?.user || page.props.user || {})
+);
 
 const effectiveGuilds = computed(() => {
     return props.guilds && props.guilds.length > 0 ? props.guilds : props.teams;
 });
 
-// Inicialização com suporte a query parameter (?tab=invites)
 const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
 const queryTab = searchParams?.get("tab");
 const validTabs = ["guilds", "invites", "members"];
 const activeTab = ref(validTabs.includes(queryTab) ? queryTab : "guilds");
 
 const showCreateGuildModal = ref(false);
-const showInfoCard = ref(true);
 
-const handleAcceptInvite = (id) => {
-    const targetRoute = route().has("participant.guilds.invite.accept")
-        ? route("participant.guilds.invite.accept", id)
-        : route("participant.teams.invite.accept", id);
-    router.post(targetRoute);
-};
-
-const handleDeclineInvite = (id) => {
-    const targetRoute = route().has("participant.guilds.invite.decline")
-        ? route("participant.guilds.invite.decline", id)
-        : route("participant.teams.invite.decline", id);
-    router.post(targetRoute);
-};
-
-// Métricas dos Cards do Topo
 const leaderCount = computed(() => {
     const userId = currentUser.value?.id;
     return effectiveGuilds.value.filter((g) => g.leader_id === userId).length;
@@ -72,6 +58,20 @@ const totalMembersCount = computed(() => {
     return memberIds.size;
 });
 
+const handleAcceptInvite = (id) => {
+    const targetRoute = route().has("participant.guilds.invite.accept")
+        ? route("participant.guilds.invite.accept", id)
+        : route("participant.teams.invite.accept", id);
+    router.post(targetRoute);
+};
+
+const handleDeclineInvite = (id) => {
+    const targetRoute = route().has("participant.guilds.invite.decline")
+        ? route("participant.guilds.invite.decline", id)
+        : route("participant.teams.invite.decline", id);
+    router.post(targetRoute);
+};
+
 const selectTab = (tab) => {
     activeTab.value = tab;
     if (typeof window !== "undefined" && window.history?.replaceState) {
@@ -83,113 +83,129 @@ const selectTab = (tab) => {
 </script>
 
 <template>
-    <Head>
-        <title>Minhas Guilds</title>
-    </Head>
+    <Head title="Minhas Guildas" />
 
-    <DashboardHeader
-        title="Minhas Guilds"
-        description="Organize suas guilds de longo prazo no Motirõ, convide membros por e-mail e dispute hackathons com seus parceiros."
-    >
-        <template #actions>
-            <Link :href="route('participant.dashboard')" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2 px-3 rounded-pill">
-                <font-awesome-icon :icon="['fas', 'arrow-left']" />
-                <span>Voltar ao Painel</span>
-            </Link>
-
-            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 shadow-sm px-4 rounded-pill" @click="showCreateGuildModal = true">
-                <font-awesome-icon :icon="['fas', 'plus']" />
-                <span class="fw-semibold">Nova Guild</span>
-            </button>
-        </template>
-    </DashboardHeader>
-
-        <div v-if="showInfoCard" class="alert alert-info border-0 shadow-sm d-flex align-items-start justify-content-between gap-3 p-3 mb-4 rounded-4">
-            <div class="d-flex align-items-start gap-3">
-                <font-awesome-icon :icon="['fas', 'circle-info']" class="text-info fs-5 mt-1 flex-shrink-0" />
-                <div class="small">
-                    <strong>Como funcionam as Guilds no Motirõ?</strong>
-                    <p class="mb-0 mt-1 text-secondary">
-                        Uma guild representa sua equipe estável fora de eventos específicos. Criar ou entrar em uma guild <strong>não inscreve você compulsoriamente em nenhum hackathon</strong>. Quando você for disputar um evento específico, formará ou vinculará um <em>Grupo de Participação</em> exclusivo daquele hackathon.
-                    </p>
+    <!-- HERO COMUNIDADES -->
+    <div class="sg-hero sg-hero--guild p-4 p-lg-5 mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-start align-items-lg-center gap-4">
+            <div class="flex-grow-1">
+                <div class="sg-hero-eyebrow mb-3">
+                    <font-awesome-icon :icon="['fas', 'shield-halved']" />
+                    <span>Comunidades & Ligas</span>
                 </div>
+                <h1 class="h2 fw-bold text-white mb-2">Minhas Guildas</h1>
+                <p class="mb-0 text-white-50" style="max-width: 650px;">
+                    Conecte comunidades, ligas universitárias e grupos de tecnologia. Exiba a vitrine dos campeões de hackathons, redes sociais e um mini-blog para divulgar seus eventos.
+                </p>
             </div>
-            <button type="button" class="btn-close flex-shrink-0" aria-label="Dispensar aviso" @click="showInfoCard = false"></button>
+
+            <div class="d-flex flex-wrap gap-2">
+                <Link
+                    :href="route('guild.index')"
+                    class="btn btn-outline-light rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                >
+                    <font-awesome-icon :icon="['fas', 'compass']" />
+                    <span>Explorar Guildas</span>
+                </Link>
+                <button
+                    type="button"
+                    class="btn btn-light text-dark fw-semibold rounded-pill px-4 d-inline-flex align-items-center gap-2 shadow-sm"
+                    @click="showCreateGuildModal = true"
+                >
+                    <font-awesome-icon :icon="['fas', 'plus']" class="text-primary" />
+                    <span>Nova Guilda</span>
+                </button>
+            </div>
         </div>
 
-        <div class="border-bottom pb-2 mb-4">
-            <ul class="nav nav-pills gap-2 flex-nowrap overflow-x-auto pb-1" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button
-                        type="button"
-                        class="nav-link d-inline-flex align-items-center gap-2 text-nowrap py-2 px-3 fw-semibold border rounded-pill"
-                        :class="activeTab === 'guilds' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'"
-                        role="tab"
-                        @click="selectTab('guilds')"
-                    >
-                        <font-awesome-icon :icon="['fas', 'shield-halved']" />
-                        <span>Minhas Guilds</span>
-                        <span
-                            class="badge rounded-pill ms-1"
-                            :class="activeTab === 'guilds' ? 'bg-white text-primary' : 'bg-secondary text-white'"
-                        >
-                            {{ effectiveGuilds.length }}
-                        </span>
-                    </button>
-                </li>
-
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link d-inline-flex align-items-center gap-2 text-nowrap py-2 px-3 fw-semibold border rounded-pill" :class="activeTab === 'invites' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'" role="tab" @click="selectTab('invites')">
-                        <font-awesome-icon :icon="['fas', 'envelope-open-text']" />
-                        <span>Convites Recebidos</span>
-                        <span v-if="invitations.length > 0" class="badge rounded-pill ms-1 bg-danger text-white">{{ invitations.length }}</span>
-                        <span v-else class="badge rounded-pill ms-1" :class="activeTab === 'invites' ? 'bg-white text-primary' : 'bg-light text-secondary border'">
-                            0
-                        </span>
-                    </button>
-                </li>
-
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link d-inline-flex align-items-center gap-2 text-nowrap py-2 px-3 fw-semibold border rounded-pill" :class="activeTab === 'members' ? 'active bg-primary text-white border-primary shadow-sm' : 'bg-white text-secondary border-light'" role="tab" @click="selectTab('members')">
-                        <font-awesome-icon :icon="['fas', 'users']" />
-                        <span>Membros Conectados</span>
-                        <span class="badge rounded-pill ms-1" :class="activeTab === 'members' ? 'bg-white text-primary' : 'bg-light text-secondary border'">
-                            {{ totalMembersCount }}
-                        </span>
-                    </button>
-                </li>
-            </ul>
+        <div class="d-flex flex-wrap gap-3 mt-4 pt-2">
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value">{{ effectiveGuilds.length }}</div>
+                <div class="sg-kpi-label">Minhas Guildas</div>
+            </div>
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value text-warning">{{ leaderCount }}</div>
+                <div class="sg-kpi-label">Como Líder</div>
+            </div>
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value" style="color: #34d399;">{{ totalMembersCount }}</div>
+                <div class="sg-kpi-label">Membros Conectados</div>
+            </div>
+            <div class="sg-kpi-glass">
+                <div class="sg-kpi-value text-info">{{ invitations.length }}</div>
+                <div class="sg-kpi-label">Convites Pendentes</div>
+            </div>
         </div>
+    </div>
 
-        <div class="tab-content-viewport pb-5">
-            <GuildsList
-                v-if="activeTab === 'guilds'"
-                :guilds="effectiveGuilds"
-                :teams="effectiveGuilds"
-                :current-user="currentUser"
-                @open-create-modal="showCreateGuildModal = true"
-            />
+    <!-- ABAS SEGMENTADAS -->
+    <div class="mb-4">
+        <div class="sg-tabs">
+            <button
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'guilds' }"
+                @click="selectTab('guilds')"
+            >
+                <font-awesome-icon :icon="['fas', 'shield-halved']" />
+                <span>Minhas Guildas</span>
+                <span class="sg-tab-count">{{ effectiveGuilds.length }}</span>
+            </button>
 
-            <GuildInvites
-                v-if="activeTab === 'invites'"
-                :invitations="invitations"
-                :current-user="currentUser"
-                @accept="handleAcceptInvite"
-                @decline="handleDeclineInvite"
-            />
+            <button
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'invites' }"
+                @click="selectTab('invites')"
+            >
+                <font-awesome-icon :icon="['fas', 'envelope-open-text']" />
+                <span>Convites Recebidos</span>
+                <span class="sg-tab-count" :class="invitations.length > 0 ? 'bg-danger text-white' : ''">
+                    {{ invitations.length }}
+                </span>
+            </button>
 
-            <GuildMembers
-                v-if="activeTab === 'members'"
-                :guilds="effectiveGuilds"
-                :teams="effectiveGuilds"
-                :current-user="currentUser"
-            />
+            <button
+                type="button"
+                class="sg-tab-btn"
+                :class="{ 'is-active': activeTab === 'members' }"
+                @click="selectTab('members')"
+            >
+                <font-awesome-icon :icon="['fas', 'users']" />
+                <span>Membros Conectados</span>
+                <span class="sg-tab-count">{{ totalMembersCount }}</span>
+            </button>
         </div>
+    </div>
 
-        <!-- Modal de Criação de Guild Dedicado -->
-        <CreateGuildModal
-            :show="showCreateGuildModal"
-            @close="showCreateGuildModal = false"
-            @submitted="showCreateGuildModal = false"
+    <div class="tab-content-viewport pb-5">
+        <GuildsList
+            v-if="activeTab === 'guilds'"
+            :guilds="effectiveGuilds"
+            :teams="effectiveGuilds"
+            :current-user="currentUser"
+            @open-create-modal="showCreateGuildModal = true"
         />
+
+        <GuildInvites
+            v-if="activeTab === 'invites'"
+            :invitations="invitations"
+            :current-user="currentUser"
+            @accept="handleAcceptInvite"
+            @decline="handleDeclineInvite"
+        />
+
+        <GuildMembers
+            v-if="activeTab === 'members'"
+            :guilds="effectiveGuilds"
+            :teams="effectiveGuilds"
+            :current-user="currentUser"
+        />
+    </div>
+
+    <CreateGuildModal
+        :show="showCreateGuildModal"
+        @close="showCreateGuildModal = false"
+        @submitted="showCreateGuildModal = false"
+    />
 </template>

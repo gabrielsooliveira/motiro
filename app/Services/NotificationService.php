@@ -31,6 +31,35 @@ class NotificationService
     }
 
     /**
+     * Alias compatible with (User, title, message, type, data) signature
+     */
+    public static function send(
+        User|string $user,
+        string $title,
+        string $message,
+        string $type = 'info',
+        ?array $data = null,
+        ?string $actionUrl = null
+    ): Notification {
+        return self::notify($user, $type, $title, $message, $actionUrl, $data);
+    }
+
+    /**
+     * Notify an entire squad
+     */
+    public static function notifySquad(
+        $squad,
+        string $type,
+        string $title,
+        string $message,
+        ?string $actionUrl = null
+    ): void {
+        foreach ($squad->members as $member) {
+            self::notify($member->id, $type, $title, $message, $actionUrl);
+        }
+    }
+
+    /**
      * Notify an entire guild
      */
     public static function notifyGuild(
