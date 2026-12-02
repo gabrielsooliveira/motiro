@@ -107,9 +107,9 @@ const steps = [
                     <!-- Definição Ancestral de Motirõ -->
                     <div class="mb-3 mb-md-4">
                         <span class="seal-pulse" aria-hidden="true"></span>
-                        <div class="seal-text">
+                        <div class="seal-text fw-semibold">
                             “Motirõ é a reunião de pessoas colhendo ou construindo algo juntos, uns ajudando os outros.”
-                            <cite class="d-block mt-1">— Dicionário Tupi-Guarani</cite>
+                            <cite class="fw-normal">— Dicionário Tupi-Guarani</cite>
                         </div>
                     </div>
 
@@ -357,17 +357,11 @@ const steps = [
                 </p>
 
                 <div class="d-flex justify-content-center gap-3 flex-wrap">
-                    <Link
-                        :href="route('hackathon.index')"
-                        class="btn btn-outline-light btn-lg fw-semibold rounded-pill px-4 font-tech"
-                    >
+                    <Link :href="route('hackathon.index')" class="btn btn-outline-light btn-lg fw-semibold rounded-pill px-4 font-tech">
                         Explorar Hackathons
                     </Link>
 
-                    <Link
-                        :href="route('participant.register')"
-                        class="btn btn-primary btn-lg fw-bold rounded-pill px-4 font-tech shadow-sm"
-                    >
+                    <Link :href="route('participant.register')" class="btn btn-primary btn-lg fw-bold rounded-pill px-4 font-tech shadow-sm">
                         Começar Gratuitamente
                     </Link>
                 </div>

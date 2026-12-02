@@ -17,11 +17,6 @@ import { Head, Link } from '@inertiajs/vue3';
                     <span class="fs-3 fw-bold text-dark title-page">Motirõ</span>
                 </Link>
 
-                <div class="eyebrow-tag justify-content-center">
-                    <span class="eyebrow-dot"></span>
-                    <span>Portal de Acesso</span>
-                </div>
-
                 <h1 class="h2 fw-bold text-dark mt-1 mb-2 text-balance">Como você deseja acessar a plataforma?</h1>
                 <p class="text-secondary small max-w-700 mx-auto">
                     Selecione o ambiente correspondente ao seu papel no ecossistema: competir em desafios ou gerenciar hackathons.
@@ -129,24 +124,13 @@ import { Head, Link } from '@inertiajs/vue3';
                             </Link>
 
                             <div class="text-center">
-                                <Link
-                                    :href="route('organization.register')"
-                                    class="text-decoration-none small text-secondary"
-                                >
+                                <Link :href="route('organization.register')" class="text-decoration-none small text-secondary">
                                     Nova instituição? <span class="text-primary fw-bold">Cadastrar organização</span>
                                 </Link>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-
-            <!-- Link de Retorno -->
-            <div class="text-center mt-5">
-                <Link :href="route('home')" class="text-decoration-none text-secondary small d-inline-flex align-items-center gap-2">
-                    <font-awesome-icon :icon="['fas', 'arrow-left']" class="small" />
-                    <span>Voltar para a página inicial</span>
-                </Link>
             </div>
         </div>
     </div>

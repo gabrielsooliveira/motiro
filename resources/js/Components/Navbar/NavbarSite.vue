@@ -142,7 +142,7 @@ onBeforeUnmount(() => {
 
 const navbarClass = computed(() => {
     return [
-        "navbar navbar-expand-lg navbar-site fixed-top z-3",
+        "navbar navbar-expand-lg navbar-site fixed-top z-5",
         { "navbar-site-scrolled": !isMdUp.value || isScrolled.value },
     ];
 });

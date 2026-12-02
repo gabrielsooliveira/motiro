@@ -13,7 +13,7 @@ import { Link } from "@inertiajs/vue3";
                         <span class="fs-4 fw-bold footer-brand-title title-page">Motirõ</span>
                     </div>
 
-                    <p class="text-secondary small mb-3 lh-base">
+                    <p class="text-white small mb-3 lh-base">
                         A plataforma que conecta organizações, participantes e desafios para transformar ideias em soluções reais de alto impacto.
                     </p>
 
@@ -79,10 +79,10 @@ import { Link } from "@inertiajs/vue3";
                 <!-- Coluna 4: Origem Ancestral & Contato -->
                 <div class="col-12 col-md-4 col-lg-3">
                     <h4 class="footer-title text-uppercase font-tech">Origem & Propósito</h4>
-                    <p class="text-secondary small mb-3 lh-base">
+                    <p class="text-white small mb-3 lh-base">
                         <em>Motirõ</em> tem origem Tupi-Guarani: a tradição de reunir pessoas para colher ou construir algo juntas, ajudando-se mutuamente.
                     </p>
-                    <div class="text-secondary small">
+                    <div class="text-white small">
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <font-awesome-icon :icon="['fas', 'envelope']" class="text-primary small" />
                             <span>contato@motiro.app</span>
